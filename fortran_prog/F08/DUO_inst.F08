@@ -124,7 +124,6 @@ contains
    !---------------------------------------------------------------------------!
    ! Parsea el archivo de autofunciones de vibración de DUO
    !---------------------------------------------------------------------------!
-
    subroutine parse_duo_vib_einfun(fname, npoints, nvib, vibmat)
       implicit none
 
@@ -209,205 +208,97 @@ contains
    subroutine read_J_values(fname, nvib, nj, mult, nOmega, Jvals, index_list, key_dict)
       implicit none
 
-      character(len=256), intent(in) :: fname
-      integer, intent(in) :: nvib, nj, nOmega
-      real(kind=8), intent(in) :: mult
-      real(kind=8), intent(out) :: Jvals(nvib, nj, nOmega), index_list(nvib, nj, nOmega, 7), key_dict(nvib, nj, nOmega, 6)
+      character(len=*), intent(in)            :: fname, syst
+      integer, optional, intent(in)           :: nvib_max
+      real(8), optional, intent(in)           :: j_max
 
-      integer :: iunit, ios, indOm
-      character(len=256) :: line, aux
-      character(len=1) :: parity
-      real(kind=8) :: J, eval, stt, vibn, lambda, sval, sigma, omega, pm, ind, Smult
+      type(RvbLvl), intent(out), allocatable  :: levels(:)
+      type(RvbLvl), allocatable               :: buffer(:), amp(:)
+      type(RvbLvl)                            :: level
 
-      Smult = (mult - 1.d0)/2.d0
+      integer                                 :: iunit, ios, ios_cols, num_lin, n
+      character(len=4096)                     :: line
+      character(len=256)                      :: msg
+      character(len=64)                       :: col4, col7, first(3)
+      character(len=16)                       :: sign
 
-      open (newunit=iunit, file=fname, status='old', action='read')
+      open (newunit=iunit, file=fname, status='old', action='read', &
+            iostat=ios, iomsg=msg)
+      if (ios /= 0) then
+         print *, trim(fname), trim(msg)
+         stop 1
+      end if
 
-      Jvals = 0.d0; index_list = 0.d0; key_dict = 0.d0
+      allocate (buffer(256))
+      n = 0
+      num_lin = 0
 
       do
-         read (iunit, '(A)', iostat=ios) line
+         read (iunit, '(A)', iostat=ios, iosmsg=msg) line
          if (ios /= 0) exit
 
-         read (line, *) J, ind, eval, stt, vibn, lambda, sval, sigma, omega, parity, aux, aux
-         if (vibn + 1 < nvib) then
-            if (abs(Smult - nint(Smult)) < 1d-8) then
-               indOm = int(omega + Smult) + 1
-            else
-               ! print*,int(vibn)+1, J, int(J)+1, int(omega+Smult)+2
-               indOm = int(omega + Smult) + 2
-            end if
-
-            ! print*,"joder",int(vibn)+1, int(J)+1, indOm, eval,index
-            Jvals(int(vibn) + 1, int(J) + 1, indOm) = eval
-
-            ! print*,'A'
-            if (parity .eq. "-") then
-               pm = -1.d0
-            else
-               pm = 1.d0
-            end if
-
-            if (int(vibn) + 1 > nvib .or. int(J) + 1 > nj .or. indOm > nOmega) then
-               print *, "OUT OF BOUNDS:"
-               print *, "vibn=", vibn, "J=", J, "omega=", omega
-               print *, "indices=", int(vibn) + 1, int(J) + 1, indOm
-               print *, "limits=", nvib, nj, nOmega
-               stop
-            end if
-
-            index_list(int(vibn) + 1, int(J) + 1, indOm, 1) = vibn
-            index_list(int(vibn) + 1, int(J) + 1, indOm, 2) = J
-            index_list(int(vibn) + 1, int(J) + 1, indOm, 3) = omega
-            index_list(int(vibn) + 1, int(J) + 1, indOm, 4) = sigma
-            index_list(int(vibn) + 1, int(J) + 1, indOm, 5) = lambda
-            index_list(int(vibn) + 1, int(J) + 1, indOm, 6) = pm
-            index_list(int(vibn) + 1, int(J) + 1, indOm, 7) = ind
-
-            key_dict(int(vibn) + 1, int(J) + 1, indOm, 1) = J
-            key_dict(int(vibn) + 1, int(J) + 1, indOm, 2) = omega
-            key_dict(int(vibn) + 1, int(J) + 1, indOm, 3) = sigma
-            key_dict(int(vibn) + 1, int(J) + 1, indOm, 4) = lambda
-            key_dict(int(vibn) + 1, int(J) + 1, indOm, 5) = pm
-            key_dict(int(vibn) + 1, int(J) + 1, indOm, 6) = ind
+         num_lin = num_lin + 1
+         if (ios /= 0) then
+            print *, trim(fname), trim(msg)
          end if
+
+         line = adjustl(line)
+         if (len_trim(line) == 0) cycle
+         if (line(1:1) == "#") cycle
+
+         !Cols: J, ind, eval, stt, vibn, lambda, sval, sigma, omega, parity, aux, aux
+         read (line, *) level%J, level%int_indx, level%Eval, col4, level%v, &
+            level%Lambda, col7, level%Sigma, level%Om, sign
+
+         if (ios /= 0) then
+            read (line, *, iostat=ios_cols) first
+            if (ios_cols /= 0) cycle
+            print *, trim(fname), trim(msg)
+            stop 1
+         end if
+
+         if (present(nvib_max)) then
+            if (level%v >= nvib_max) cycle
+         end if
+         if (present(j_max)) then
+            if (level%J >= j_max) cycle
+         end if
+
+         if (level%int_indx <= 0) then
+            print *, "Indice no valido"
+            stop 1
+         end if
+
+         level%parity = merge(1, 0, sign == "-")
+         level%syst = syst
+
+         if (n == size(buffer)) then
+            allocate (amp(2*size(buffer)))
+            amp(1:n) = buffer(1:n)
+            call move_alloc(amp, buffer)
+         end if
+
+         n = n + 1
+         buffer(n) = level
       end do
 
+      close (iunit)
+      allocate (levels(n))
+      levels = buffer(1:n)
+
       ! close(iunit)
-   end subroutine
+   end subroutine read_J_values
 
    !---------------------------------------------------------------------------!
    ! Reading coefficients
    !---------------------------------------------------------------------------!
 
-   logical function same_key(a, b)
-      implicit none
-      type(coef_key), intent(in) :: a, b
-
-      same_key = .true.
-
-      if (abs(a%J - b%J) > 1d-8) same_key = .false.
-      if (abs(a%Om - b%Om) > 1d-8) same_key = .false.
-      if (abs(a%S - b%S) > 1d-8) same_key = .false.
-      if (abs(a%L - b%L) > 1d-8) same_key = .false.
-      if (a%parity /= b%parity) same_key = .false.
-      if (a%indx /= b%indx) same_key = .false.
-   end function
-
-   ! function find_coef_index(dict, ndict, key) result(idx)
-   !     implicit none
-   !     integer, intent(in) :: ndict
-   !     type(coef_dictt), intent(in) :: dict(ndict)
-   !     type(coef_key), intent(in) :: key
-
-   !     integer :: idx, i
-
-   !     idx = -1
-
-   !     do i = 1, ndict
-   !         if (dict(i)%used) then
-   !             if (same_key(dict(i)%key, key)) then
-   !                 idx = i
-   !                 return
-   !             endif
-   !         endif
-   !     enddo
-   ! end function
-
-   subroutine append_coef(coef_dict, ndict, nvib, key, coeff)
-      implicit none
-      integer, intent(inout) :: ndict
-      integer, intent(in) :: nvib
-      type(coef_dictt), allocatable, intent(inout) :: coef_dict(:)
-      type(coef_key), intent(in) :: key
-      real(kind=8), intent(in) :: coeff
-
-      integer :: i
-      logical :: found
-
-      found = .false.
-
-      do i = 1, ndict
-         if (coef_dict(i)%used) then
-            if (same_key(coef_dict(i)%key, key)) then
-               found = .true.
-               coef_dict(i)%nread = coef_dict(i)%nread + 1
-               coef_dict(i)%val(coef_dict(i)%nread) = cmplx(coeff, 0.d0, kind=8)
-               exit
-            end if
-         end if
-      end do
-
-      if (.not. found) then
-         ndict = ndict + 1
-         allocate (coef_dict(ndict)%val(nvib))
-         coef_dict(ndict)%used = .true.
-         coef_dict(ndict)%key = key
-         coef_dict(ndict)%nread = 1
-         coef_dict(ndict)%val = cmplx(0.d0, 0.d0, kind=8)
-         coef_dict(ndict)%val(1) = cmplx(coeff, 0.d0, kind=8)
-      end if
-   end subroutine
-
-   subroutine read_coefficients(fname, nvib, nj, mult, nOmega, coef_dict, ndict)
+   subroutine read_coeffs(fname)
       implicit none
 
-      character(len=*), intent(in) :: fname
-      integer, intent(in) :: nvib, nj, nOmega
-      real(kind=8), intent(in) :: mult
-      type(coef_dictt), allocatable, intent(out) :: coef_dict(:)
-      integer, intent(out) :: ndict
+      open (newunit=iunit, filename=fname,
 
-      integer :: iunit, ios, maxdict
-      character(len=256) :: line, aux
-      real(kind=8) :: J, coeff, stt, vibn, lambda, sval, sigma, omega, pm, index, Smult
-      type(coef_key) :: key
-
-      ndict = 0
-      Smult = (mult - 1.d0)/2.d0
-
-      maxdict = nvib*nj*nOmega
-      allocate (coef_dict(maxdict))
-      coef_dict(:)%used = .false.
-      print *, "maxdict=", maxdict, size(coef_dict)
-
-      open (newunit=iunit, file=fname, status='old', action='read')
-
-      do
-         read (iunit, '(A)', iostat=ios) line
-         if (ios /= 0) exit
-
-         read (line, *, iostat=ios) index, J, pm, coeff, aux, vibn, lambda, sval, sigma, omega, aux
-         if (ios /= 0) cycle
-
-         if (abs(Smult - nint(Smult)) < 1d-8) then
-            indOm = int(omega + Smult) + 1
-         else
-            indOm = int(omega + Smult) + 2
-         end if
-
-         if (lambda < 0.d0) then
-            nl = 1
-            coef_mat(int(vibn) + 1, int(index), int(J) + 1, indOm, int(lambda), int(sigma + Smult) + 1, int(pm)) = coeff
-
-            ! key%J = J
-            ! key%Om = omega
-            ! key%S = sigma
-            ! key%L = lambda
-            ! key%parity = int(pm)
-            ! key%indx = int(index)
-
-            ! coef_dict(ndict)%key = key
-            call append_coef(coef_dict, ndict, nvib, key, coeff)
-            ! print*, vibn, line
-         end if
-      end do
-
-      print *, "ndict=", ndict
-      print *, "nread=", coef_dict(1)%nread
-
-      close (iunit)
-   end subroutine
+   end subroutine read_coeffs
 
    !---------------------------------------------------------------------------!
    ! Reading Dyson Norms by sigma
