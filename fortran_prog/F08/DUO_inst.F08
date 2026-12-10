@@ -1,31 +1,44 @@
 module intCalcs
    implicit none
 
-   type coef_key
-      real(kind=8) :: J
-      real(kind=8) :: Om
-      real(kind=8) :: S
-      real(kind=8) :: L
-      integer      :: parity
-      integer      :: indx
+   type RvbLvl
+      real(8) :: J
+      real(8) :: Om
+      real(8) :: Sigma
+      real(8) :: Lambda
+      real(8) :: Eval
+      integer :: v
+      integer :: parity
+      integer :: int_indx
+      character(len=3) :: syst
    end type
 
-   type coef_dictt
-      type(coef_key) :: key
-      complex(kind=8), allocatable :: val(:)
-      integer :: nread = 0
-      logical :: used = .false.
-   end type coef_dictt
-
-   type dys_key
-      real(kind=8) :: vals(2)
+   type :: CoeffComp
+      complex(8) :: coeff
+      real(8)    :: lambda
+      real(8)    :: Sigma
+      real(8)    :: Om
+      integer    :: v_basis
    end type
 
-   type dys_dictt
-      type(dys_key) :: key
-      real(kind=8), allocatable :: val(:)
-      logical :: used = .false.
+   type :: Coeffkey
+      real(8) :: J
+      integer :: parity
+      integer :: int_indx
    end type
+
+   type, private :: CoeffEntry
+      type(Coeffkey) :: key
+      type(CoeffComp) :: val
+   end type CoeffEntry
+
+   type, public :: CoeffDict
+      private
+      type(CoeffEntry), allocatable :: entries(:)
+   contains
+      procedure :: put => coeff_put
+      procedure :: get => coeff_get
+   end type CoeffDict
 
    type state_map
       character(len=20) :: name
@@ -34,6 +47,61 @@ module intCalcs
    end type state_map
 
 contains
+
+   integer function find_key(self, key) result(indx)
+      class(CoeffDict), intent(in) :: self
+      type(CoeffKey), intent(in) :: key
+      type(CoeffKey)             :: actual
+      integer :: i
+
+      pos = 0
+      if (.not. allocated(self%entries)) return
+
+      do i = 1, size(self%entries)
+         associate (actual => self%entries(i)%key)
+            if (nint(2.d0*actual%J) == nint(2.d0*key%J) .and. &
+                actual%parity == key%parity .and. &
+                actual%int_indx == key%int_indx) then
+               pos = i
+               return
+            end if
+         end associate
+      end do
+   end function find_key
+
+   subroutine coeff_put(self, key, val)
+      class(CoeffDict), intent(inout) :: self
+      type(CoeffKey), intent(in)      :: key
+      type(CoeffComp), intent(in)     :: val
+      type(CoeffEntry), allocatable   :: new(:)
+      integer :: pos
+
+      pos = buscar_clave(self, key)
+      if (pos > 0) then
+         self%entries(pos)%val = val
+         return
+      end if
+
+      if (allocated(self%entries)) then
+         allocate (nuevas, source=[self%entries, CoeffEntry(key, val)])
+      else
+         allocate (nuevas, source=[CoeffEntry(key, val)])
+      end if
+
+      call move_alloc(nuevas, self%entries)
+   end subroutine coeff_put
+
+   subroutine coeff_get(self, key, val, found)
+      class(CoeffDict), intent(in) :: self
+      type(Coeffkey), intent(in)   :: key
+      type(CoeffComp), intent(out) :: val
+      logical, intent(out)         :: found
+      integer :: pos
+
+      pos = find_key(self, key)
+      found = pos > 0
+      if (found) val = self%entries(pos)%val
+   end subroutine coeff_get
 
    !---------------------------------------------------------------------------!
    ! Read head of eigenvib vect
