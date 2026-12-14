@@ -1,0 +1,247 @@
+module dyson_calc
+   use mod_spline, only: spline1d, init_spline, eval_spline
+   implicit none
+
+   type, public :: DysonEntry
+      real(8), allocatable :: sigma(:)
+      integer, allocatable :: indx(:)
+      integer              :: n_indx, n_sigma
+      character(32)        :: state
+   end type DysonEntry
+
+   type :: Dys_Val
+      integer :: indx(2)
+      real(8), allocatable :: dys(:)
+   end type Dys_Val
+
+   type :: Dys_Key
+      real(8) :: sigma_i, sigma_f
+   end type Dys_Key
+
+   type, private :: Dys_Entry
+      type(Dys_Key) :: key
+      type(Dys_Val) :: val
+   end type Dys_Entry
+
+   type :: DysonDict
+      private
+      type(Dys_entry), allocatable :: entries(:)
+   contains
+      procedure :: put_indexes => dyson_put_indexes
+      procedure :: set_dys => dyson_set_dys
+      procedure :: get => dyson_get
+   end type DysonDict
+
+   type :: DysonSplineEntry
+      type(spline1d)     :: spline
+      integer            :: sigma_i, sigma_f
+   end type DysonSplineEntry
+
+contains
+
+   integer function find_dyson(self, key) result(pos)
+      class(DysonDict), intent(in) :: self
+      type(Dys_Key), intent(in)    :: key
+      integer                      :: i
+
+      pos = 0
+      if (.not. allocated(self%entries)) return
+
+      do i = 1, size(self%entries)
+         if (self%entries(i)%key%sigma_i == key%sigma_i .and. &
+             self%entries(i)%key%sigma_f == key%sigma_f) then
+            pos = i
+            return
+         end if
+      end do
+   end function find_dyson
+
+   subroutine dyson_put_indexes(self, key, indx)
+      class(DysonDict), intent(inout) :: self
+      type(Dys_Key), intent(in)       :: key
+      integer, intent(in)             :: indx(2)
+
+      type(Dys_Entry)                 :: entry
+      integer                         :: pos
+
+      pos = find_dyson((self, key)
+      if (pos > 0) then
+         if (any(self%entries(pos)%val%indx /= indx)) &
+            error stop "Sigma pairs already included"
+         return
+      end if
+
+      entry%key = key
+      entry%val%indx = indx
+
+      if (.not. allocated(seld%entries)) allocate (self%entries(0))
+      self%entries = [self%entries, entry]
+   end subroutine dyson_put_indexes
+
+   subroutine dyson_set_dys(self, key, dys)
+      class(DysonDict), intent(inout) :: self
+      type(Dys_key), intent(in)       :: key
+      real(8), intent(in)             :: dys(:)
+      integer                         :: pos
+
+      pos = find_dyson(self, key)
+      if (pos == 0) error stop "No Dyson indexes registered"
+      self%entries(pos)%val%dys = dys
+   end subroutine dyson_set_dys
+
+   subroutine dyson_get(self, key, found, indx, dys)
+      class(DysonDict), intent(in)       :: self
+      type(Dys_Key), intent(in)          :: key
+      logical, intent(out)               :: found
+      integer, intent(out)               :: indx(2)
+      real(8), allocatable, intent(out), optional :: dys(:)
+      integer                            :: pos
+
+      pos = find_dyson(self, key)
+      found = pos > 0
+      if (.not. found) return
+
+      indx = self%entries(pos)%val%indx
+      if (present(dys)) then
+         if (allocated(self%entries(pos)%val%dys)) dys = self%entries(pos)%val%dys
+      end if
+   end subroutine dyson_get
+
+   subroutine read_dyson_map(entries, n_states, fname)
+      implicit none
+      integer, intent(in)                        :: n_states
+      character(*), intent(in)                   :: fname
+      type(DysonEntry), intent(out)              :: entries(n_states)
+
+      character(4096)                            :: line
+      integer                                    :: i, ios, iunit
+
+      open (unit=iunit, file=trim(fname), status="old", action="read")
+
+      do i = 1, n_states
+         read (iunit, '(A)', iostat=ios) line
+         if (ios /= 0) error stop
+         associate (entry => entries(i))
+            read (line, *, iostat=ios) &
+               entry%state, entry%n_indx, entry%n_sigma
+            if (min(entry%n_indx, entry%n_sigma) < 1) &
+               error stop "Each index needs at least a non-zero value"
+
+            allocate (entry%indx(entry%n_indx))
+            allocate (entry%sigma(entry%n_sigma))
+
+            read (line, *, iostat=ios) &
+               entry%state, entry%n_indx, entry%n_sigma, &
+               entry%indx, entry%sigma
+            if (ios /= 0) error stop "Bad reading of indexes and sigmas"
+         end associate
+      end do
+   end subroutine read_dyson_map
+
+   subroutine read_dyson_raw(dic, dyson_path, r_ref, bohr_to_angstrom)
+      implicit none
+      type(DysonDict), intent(inout)        :: dic
+      character(*), intent(in)              :: dyson_path
+      real(8), allocatable, intent(out)     :: r_ref(:)
+      logical, optional, intent(in)         :: bohr_to_angstrom
+
+      real(8), parameter                    :: bohr_in_angstrom = 0.529177210903d0
+      real(8), parameter                    :: atol = 1.d-8, rtol = 1.d-5
+      real(8), allocatable                  :: r(:), dys(:)
+      character(32)                         :: label_i, label_f
+      character(:), allocatable             :: fname
+      integer                               :: k, prev, indx(2)
+      logical                               :: convert
+
+      convert = .true.
+      if (present(bohr_to_angstrom)) convert = bohr_to_angstrom
+
+      if (.not. allocated(dic%entries)) then
+         allocate (r_ref(0))
+         return
+      end if
+
+      do k = 1, size(dic%entries)
+         indx = dic%entries(k)%val%indx
+
+         do prev = 1, k - 1
+            if (all(dic%entries(prev)%val%indx == indx)) exit
+         end do
+
+         if (prev < k) then
+            dic%entries(k)%val%dys = dic%entries(prev)%val%dys
+            cycle
+         end if
+
+         write (label_i, '(i0.2)') indx(1)
+         write (label_f, '(i0.2)') indx(2)
+         fname = 'dyson_'//trim(label_i)//'_'//trim(label_f)//'.dat'
+         if (len_trim(dyson_path) > 0) fname = trim(dyson_path)//'/'//fname
+
+         call read_dyson_file(fname, r, dys)
+
+         if (.not. allocated(r_ref)) then
+            call move_alloc(r, r_ref)
+         else
+            if (size(r) /= size(r_ref)) error stop "Different number of r values"
+            if (.not. all(abs(r - r_ref) <= atol + rtol*abs(r_ref))) error stop "Malla distinta"
+         end if
+
+         call move_alloc(dys, dic%entries(k)%val%dys)
+      end do
+
+      if (.not. allocated(r_ref)) allocate (r_ref(0))
+      if (convert) r_ref = r_ref*bohr_in_angstrom
+   end subroutine read_dyson_raw
+
+   subroutine read_dyson_file(fname, r, dys)
+      implicit none
+      character(*), intent(in)             :: fname
+      real(8), allocatable, intent(out)    :: r(:), dys(:)
+      real(8), allocatable                 :: data(:, :), larger(:, :)
+      character(4096)                      :: line
+      character(256)                       :: msg
+      integer                              :: iunit, ios, n, num_line, hash
+
+      open (newunit=iunit, file=fname, status='old', action="write", &
+            iostat=ios, iomsg=msg)
+      if (ios /= 0) then
+         print *, trim(fname), ": ", trim(msg)
+         error stop 1
+      end if
+
+      allocate (data(2, 256))
+      n = 0
+      num_line = 0
+
+      do
+         read (iunit, '(A)', iostat=ios, iomsg=msg) line
+         if (is_iostat_end(ios)) exit
+         num_line = num_line + 1
+         if (ios /= 0) then
+            print *, trim(fname), " ", num_line, ": ", trim(msg)
+            error stop 1
+         end if
+
+         hash = index(line, '#')
+         if (hash > 0) line(hash:) = ' '
+         if (verify(line, ' '//achar(9)//achar(13) == 0) cycle
+
+         if (n == size(data, 2)) then
+            allocate (larger(2, 2*size(data, 2)))
+            larger(:, :n) = data
+            call move_alloc(larger, data)
+         end if
+
+         read (line, *, iostat=ios) data(:, n + 1)
+         n = n + 1
+      end do
+
+      close (iunit)
+      if (n < 2) error stop "Not enough data"
+      r = data(1, :n)
+      dys = data(2, :n)
+
+   end subroutine read_dyson_file
+
+end module dyson_calc

@@ -1,4 +1,6 @@
 module rovib_calcs
+   use mod_spline, only: spline1d, init_spline, eval_spline
+   use intCalcs, only: RvbLvl, CoeffDict
    implicit none
 
 contains
@@ -168,5 +170,38 @@ contains
 
       dE = Ef_abs - Ei_abs
    end subroutine trans_energy
+
+   !Vibrational BraKet computation
+   real(8) function bra_ket(npnts, vib_i, vib_f, dymat)
+      implicit none
+      integer, intent(in)          :: npnts
+      real(8), intent(in)          :: vib_i(npnts), vib_f(npnts)
+      real(8), intent(in)          :: dymat(npnts, npnts)
+
+      bra_ket = DOT_PRODUCT(vib_i, MATMUL(dymat, vib_f))
+   end function bra_ket
+
+   subroutine precomp_bk_mat(npnts, r_vals, maxvi, maxvf, vibs_i, vib_f, &
+                             dyspl, vib_bk_mat)
+      implicit none
+      integer, intent(in)            :: npnts, maxvi, maxvf
+      real(8), intent(in)            :: r_vals(npnts), vibs_i(maxvi, npnts), vib_f(maxvf, npnts)
+      type(spline1d), intent(in)     :: dyspl
+      real(8), intent(out)           :: vib_bk_mat(maxvi, maxvf)
+
+      integer                        :: i, vi, vf
+      real(8)                        :: dys_r(npnts), dys_mat(npnts, npnts)
+
+      call eval_spline(dyspl, r_vals, dys_r)
+      do i = 1, npnts
+         dys_mat(i, i) = dys_r(i)
+      end do
+
+      do vi = 1, size(vibs_i)
+         do vf = 1, size(vibs_f)
+            vib_bk_mat(vi, vf) = bra_ket(npnts, vibs_i(vi, :), vibs_f(vf, :), dys_mat)
+         end do
+      end do
+   end subroutine precomp_bk_mat
 
 end module rovib_calcs

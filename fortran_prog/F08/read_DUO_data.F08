@@ -43,9 +43,9 @@ module intCalcs
    type, public :: DysonEntry
       character(32) :: state
       integer       :: n_indx
-      integer       :: n_om
+      integer       :: n_sigma
       integer, allocatable :: indx(:)
-      real(real64), allocatable :: oms(:)
+      real(real64), allocatable :: sigma(:)
    end type DysonEntry
 
    type state_map
@@ -168,45 +168,6 @@ contains
       end do
 
       close (iunit)
-   end subroutine
-
-   !---------------------------------------------------------------------------!
-   ! Bra ket overlap
-   !---------------------------------------------------------------------------!
-
-   subroutine bra_ket(npoints, vib_ini, vib_fin, dymat, braket)
-      implicit none
-
-      integer, intent(in) :: npoints
-      real(kind=8), intent(in) :: vib_ini(npoints), vib_fin(npoints)
-      real(kind=8), intent(in) :: dymat(npoints, npoints)
-      real(kind=8), intent(out) :: braket
-
-      braket = dot_product(vib_fin, matmul(dymat, vib_ini))
-   end subroutine
-
-   !---------------------------------------------------------------------------!
-   ! Bra ket overlap with coefficients
-   !---------------------------------------------------------------------------!
-
-   subroutine bra_ket_coef(npoints, nvib, vib_ini, vib_fin, dymat, coef_ini, coef_fin, braket)
-      implicit none
-
-      integer, intent(in) :: npoints, nvib
-      real(kind=8), intent(in) :: vib_ini(npoints), vib_fin(npoints)
-      complex(kind=8), intent(in) :: coef_ini(nvib), coef_fin(nvib)
-      real(kind=8), intent(in) :: dymat(npoints, npoints)
-      real(kind=8), intent(out) :: braket
-
-      integer :: i
-      real(kind=8) :: aux
-
-      if (range(coef_ini) == 0 .or. range(coef_fin) == 0) then
-         call bra_ket(npoints, vib_ini, vib_fin, dymat, braket)
-      else
-         braket = dot_product(vib_fin, matmul(dymat, vib_ini))
-         braket = braket*real(dot_product(conjg(coef_fin), coef_ini))
-      end if
    end subroutine
 
    !---------------------------------------------------------------------------!
@@ -359,112 +320,6 @@ contains
 
       close (iunit)
    end subroutine read_coeffs
-
-   !---------------------------------------------------------------------------!
-   ! Reading Dyson Norms by sigma
-   subroutine read_dyson_map(iunit, entries)
-      implicit none
-      integer, intent(in)                        :: iunit
-      type(DysonEntry), allocatbale, intent(out) :: entries(:)
-
-      character(4096)                            :: line
-      integer                                    :: n_states, i, ios
-
-      read (iunit, *, iostat=ios) n_states
-      if (ios /= 0) error stop
-      if (n_states < 0) error stop
-
-      allocate (entries(n_states))
-
-      do i = 1, n_states
-         read (iunit, '(A)', iostat=ios) line
-         if (ios /= 0) error stop
-
-         associate (entrie => entries(i))
-            read (line, *, iostat=ios) &
-               entrie%state, entrie%n_indx, entrie%n_om
-            if (ios /= 0) error stop "Dyson header invalid"
-            if (min(entrie%n_indx, entrie%n_om) < 1) &
-               error stop "Each state needs at least an index and an Omega"
-
-            allocate (entrie%indx(entrie%n_indx))
-            allocate (entrie%oms(entrie%n_om))
-
-            read (line, *, iostat=ios) &
-               entrie%state, entrie%n_indx, entri%n_om, &
-               entrie%indx, entrie%oms
-            if (ios /= 0) error stop "Bad reading of indx and omegas"
-         end associate
-      end do
-   end subroutine read_dyson_map
-
-   subroutine append_sigma(sigma_dict, ndict, key, nr, dyson)
-      implicit none
-      integer, intent(inout) :: ndict, nr
-      type(dys_dictt), intent(inout) :: sigma_dict(ndict)
-      type(dys_key), intent(in) :: key
-      real(kind=8), intent(in) :: dyson(nr)
-
-      integer :: i
-      logical :: found
-
-      found = .false.
-      do i = 1, ndict
-         if (sigma_dict(i)%used) then
-            if (same_dys_key(sigma_dict(i)%key, key)) then
-               sigma_dict(i)%val = sigma_dict(i)%val + dyson**2
-               found = .true.
-               exit
-            end if
-         end if
-      end do
-
-      if (.not. found) then
-         ndict = ndict + 1
-         sigma_dict(ndict)%used = .true.
-         sigma_dict(ndict)%key = key
-         allocate (sigma_dict(ndict)%val(size(dyson)))
-         sigma_dict(ndict)%val = dyson**2
-      end if
-   end subroutine
-
-   subroutine read_dys_bySigma(d1, d2, sd1, sd2, nd1, nd2, path, dict, ndict, r)
-      implicit none
-
-      integer, intent(in) :: nd1, nd2
-      integer, intent(in) :: d1(nd1), d2(nd2)
-      real(kind=8), intent(in) :: sd1(nd1), sd2(nd2)
-      character(len=*), intent(in) :: path
-      type(dys_dictt), intent(out) :: dict(nd1*nd2)
-      integer, intent(out) :: ndict
-      real(kind=8), allocatable, intent(out) :: r(:)
-
-      integer :: i, j, nr
-      real(kind=8) :: sigma_i, sigma_j
-      real(kind=8), allocatable :: dyson(:)
-      type(dys_key) :: key
-
-      character(len=256) :: fname
-
-      ndict = 0
-      do i = 1, nd1
-         do j = 1, nd2
-            sigma_i = sd1(i)
-            sigma_j = sd2(j)
-            key%vals = [sigma_i, sigma_j]
-
-            write (fname, '(A,"dyson_",I2.2,"_",I2.2,".dat")') trim(path), d1(i), d2(j)
-
-            call read_dyson_file(fname, r, dyson, nr)
-            ndict = ndict + 1
-            dict(ndict)%val = dyson
-
-            ! call append_sigma(dict, ndict, key, nr, dyson)
-
-         end do
-      end do
-
-   end subroutine
 
    !---------------------------------------------------------------------------!
    ! Utility functions
