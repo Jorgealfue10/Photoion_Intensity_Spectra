@@ -45,12 +45,12 @@ module readData
       integer       :: n_indx
       integer       :: n_sigma
       integer, allocatable :: indx(:)
-      real(real64), allocatable :: sigma(:)
+      real(8), allocatable :: sigma(:)
    end type DysonEntry
 
 contains
 
-   integer function find_key(self, key) result(indx)
+   integer function find_key(self, key)
       class(CoeffDict), intent(in) :: self
       type(CoeffKey), intent(in) :: key
       type(CoeffKey)             :: actual
@@ -78,16 +78,16 @@ contains
       type(CoeffEntry), allocatable   :: new(:)
       integer :: pos
 
-      pos = buscar_clave(self, key)
+      pos = find_key(self, key)
       if (pos > 0) then
          self%entries(pos)%val = val
          return
       end if
 
       if (allocated(self%entries)) then
-         allocate (nuevas, source=[self%entries, CoeffEntry(key, val)])
+         allocate (new, source=[self%entries, CoeffEntry(key, val)])
       else
-         allocate (nuevas, source=[CoeffEntry(key, val)])
+         allocate (new, source=[CoeffEntry(key, val)])
       end if
 
       call move_alloc(nuevas, self%entries)
@@ -197,7 +197,7 @@ contains
       num_lin = 0
 
       do
-         read (iunit, '(A)', iostat=ios, iosmsg=msg) line
+         read (iunit, '(A)', iostat=ios, iomsg=msg) line
          if (ios /= 0) exit
 
          num_lin = num_lin + 1
@@ -266,12 +266,12 @@ contains
       character(256)               :: msg
       character(:), allocatable    :: fields
       integer                      :: start((max_lin + 1)/2), endf((max_lin + 1)/2)
-      integer                      :: iunit, ios, num_lin
+      integer                      :: iunit, ios, ios_cols, num_lin
       type(CoeffKey)               :: key
       type(CoeffComp)              :: coeff
-      real(real64)                 :: coeff_real, col5, col8
+      real(8)                      :: coeff_real, col5, col8, first
 
-      open (newunit=iunit, filename=fname, status="old", action="read", &
+      open (newunit=iunit, file=fname, status="old", action="read", &
             iostat=ios, iomsg=msg)
       if (ios /= 0) then
          write (error_unit, '(a,": ",a)') trim(fname), trim(msg)
@@ -280,7 +280,7 @@ contains
 
       num_lin = 0
       do
-         read (iunint, '(A)', iostat=ios, iosmsg=msg) line
+         read (iunit, '(A)', iostat=ios, iosmsg=msg) line
          if (IS_IOSTAT_END(ios)) exit
          num_lin = num_lin + 1
 

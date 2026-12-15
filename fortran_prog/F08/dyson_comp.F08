@@ -64,7 +64,7 @@ contains
       type(Dys_Entry)                 :: entry
       integer                         :: pos
 
-      pos = find_dyson((self, key)
+      pos = find_dyson(self, key)
       if (pos > 0) then
          if (any(self%entries(pos)%val%indx /= indx)) &
             error stop "Sigma pairs already included"
@@ -74,7 +74,7 @@ contains
       entry%key = key
       entry%val%indx = indx
 
-      if (.not. allocated(seld%entries)) allocate (self%entries(0))
+      if (.not. allocated(self%entries)) allocate (self%entries(0))
       self%entries = [self%entries, entry]
    end subroutine dyson_put_indexes
 
@@ -225,7 +225,7 @@ contains
 
          hash = index(line, '#')
          if (hash > 0) line(hash:) = ' '
-         if (verify(line, ' '//achar(9)//achar(13) == 0) cycle
+         if verify(line, ' '//achar(9)//achar(13) == 0) cycle
 
          if (n == size(data, 2)) then
             allocate (larger(2, 2*size(data, 2)))
@@ -246,7 +246,7 @@ contains
 
    subroutine dys_comb(raw, mode, combined)
       implicit none
-      type(DysonDict), intent(in)        :: raw(:)
+      type(DysonDict), intent(in)        :: raw
       character(*), optional, intent(in) :: mode
       type(DysonDict), intent(out)       :: combined
 
@@ -262,8 +262,8 @@ contains
       allocate (combined%entries(0))
       if (.not. allocated(raw%entries)) return
 
-      do k = 1, size(raw(m)%entries)
-         associate (src => raw(m)%entries(k))
+      do k = 1, size(raw%entries)
+         associate (src => raw%entries(k))
             if (.not. allocated(src%val%dys)) &
                error stop "Dyson data not okay"
 

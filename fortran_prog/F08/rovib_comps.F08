@@ -8,7 +8,7 @@ contains
    integer function kronecker(i, j)
       implicit none
       integer, intent(in) :: i, j
-      kronecher = 1
+      kronecker = 1
       if (i /= j) kronecker = 0
    end function
 
@@ -73,33 +73,33 @@ contains
       w3 = deltaK*m1pf*first_root*second_root*third_root
    end subroutine W3_exp
 
-   subroutine rot_factor(Ji, Jf, Omi, Omf, dJmax, total):
-   implicit none
-   real(8), intent(in)       :: Ji, Jf, Omi, Omf, dJmax
-   real(8), intent(out)      :: total
-   real(8), parameter        :: tol = 1.d-8
-   real(8)                   :: dOm, K, w3, suma_J
-   real(8), allocatable      :: K_vals(:)
-   integer                   :: ik, n_K
+   subroutine rot_factor(Ji, Jf, Omi, Omf, dJmax, total)
+      implicit none
+      real(8), intent(in)       :: Ji, Jf, Omi, Omf, dJmax
+      real(8), intent(out)      :: total
+      real(8), parameter        :: tol = 1.d-8
+      real(8)                   :: dOm, K, w3, suma_J
+      real(8), allocatable      :: K_vals(:)
+      integer                   :: ik, n_K, iom
 
-   n_K = max(0, floor(dJmax - 0.5d0) + 1)
-   allocate (K_vals(n_K))
-   K_vals = [(0.5d0 + real(ik - 1), ik=1, n_K)]
+      n_K = max(0, floor(dJmax - 0.5d0) + 1)
+      allocate (K_vals(n_K))
+      K_vals = [(0.5d0 + real(ik - 1), ik=1, n_K)]
 
-   total = 0.d0
-   do ik = 1, size(K_vals)
-      K = K_vals(ik)
-      if ((K < abs(Ji - Jf)) .or. K > (Ji + Jf)) cycle
-      suma_J = J_i + J_f + K
-      if (abs(suma_J - real(nint(suma_J), real)) > tol) cycle
-      do iom = 0, nint(2.0*K)
-         dOm = -K + real(iom)
-         if (abs(Omi + dOm - Omf) > tol) cycle
+      total = 0.d0
+      do ik = 1, size(K_vals)
+         K = K_vals(ik)
+         if ((K < abs(Ji - Jf)) .or. K > (Ji + Jf)) cycle
+         suma_J = J_i + J_f + K
+         if (abs(suma_J - real(anint(suma_J)) > tol) cycle
+         do iom = 0, nint(2.0*K)
+            dOm = -K + real(iom)
+            if (abs(Omi + dOm - Omf) > tol) cycle
 
-         call W3_exp(Ji, K, Jf, Omi, dOm, -Omf, w3)
-         total = total + wf
+            call W3_exp(Ji, K, Jf, Omi, dOm, -Omf, w3)
+            total = total + w3
+         end do
       end do
-   end do
    end subroutine rot_factor
 
    !Vibrational BraKet computation
@@ -113,10 +113,10 @@ contains
    end function bra_ket
 
    subroutine precomp_bk_mat(npnts, r_vals, maxvi, maxvf, &
-                             vibs_i, vib_f, dyspl, vib_bk_mat)
+                             vib_i, vib_f, dyspl, vib_bk_mat)
       implicit none
       integer, intent(in)            :: npnts, maxvi, maxvf
-      real(8), intent(in)            :: r_vals(npnts), vibs_i(maxvi, npnts), vib_f(maxvf, npnts)
+      real(8), intent(in)            :: r_vals(npnts), vib_i(maxvi, npnts), vib_f(maxvf, npnts)
       type(spline1d), intent(in)     :: dyspl
       real(8), intent(out)           :: vib_bk_mat(maxvi, maxvf)
 
@@ -128,9 +128,9 @@ contains
          dys_mat(i, i) = dys_r(i)
       end do
 
-      do vi = 1, size(vibs_i)
-         do vf = 1, size(vibs_f)
-            vib_bk_mat(vi, vf) = bra_ket(npnts, vibs_i(vi, :), vibs_f(vf, :), dys_mat)
+      do vi = 1, size(vib_i)
+         do vf = 1, size(vib_f)
+            vib_bk_mat(vi, vf) = bra_ket(npnts, vib_i(vi, :), vib_f(vf, :), dys_mat)
          end do
       end do
    end subroutine precomp_bk_mat

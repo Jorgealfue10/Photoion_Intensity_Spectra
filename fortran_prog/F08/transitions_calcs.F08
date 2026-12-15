@@ -37,7 +37,7 @@ contains
 
       do cf_i = 1, size(coeffsi%entries)
 
-         associate (key_i => coeffsi%entries(cf_i)%key &
+         associate (key_i => coeffsi%entries(cf_i)%key, &
                     comp_i => coeffsi%entries(cf_i)%val)
 
             if (nint(2.d0*key_i%J) /= nint(2.d0*lvli%J) .or. &
@@ -48,7 +48,7 @@ contains
 
             do cf_f = 1, size(coeffsf%entries)
 
-               associate (key_f => coeffsf%entries(cf_f)%key &
+               associate (key_f => coeffsf%entries(cf_f)%key, &
                           comp_f => coeffsf%entries(cf_f)%val)
 
                   if (nint(2.d0*key_f%J) /= nint(2.d0*lvlf%J) .or. &
@@ -127,7 +127,8 @@ contains
       type(CoeffComp)                               :: comp_i, comp_f
       type(CoeffKey)                                :: key_i, key_f
 
-      integer                                       :: nrows
+      integer                                       :: nrows, i, j
+      real(8)                                       :: dE, mat_abs, mat_coh, sigma_i, sigma_f
 
       nrows = 0
       do i = 1, nlvl_i
@@ -155,7 +156,7 @@ contains
 
                   line%init_lvl = ilvl; line%end_lvl = jlvl
                   line%Ei_eV = ilvl%Eval/EV_TO_CM; line%Ef_eV = jlvl%Eval/EV_TO_CM
-                  line%DeltaE_eV = dE/EV_TO_CM
+                  line%DE_eV = dE/EV_TO_CM
                   line%mat_coh = mat_coh; line%mat_coh_abs = mat_abs
 
                   call append_trans(buffer, nrows, line)
@@ -166,8 +167,8 @@ contains
          end associate
       end do
 
-      MOVE_ALLOC(buffer, ints_tab)
+      call MOVE_ALLOC(buffer, ints_tab)
 
    end subroutine trans_tab
 
-end module inst_trans
+end module ints_trans
