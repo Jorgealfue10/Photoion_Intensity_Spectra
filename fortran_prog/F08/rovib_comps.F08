@@ -112,8 +112,8 @@ contains
       bra_ket = DOT_PRODUCT(vib_i, MATMUL(dymat, vib_f))
    end function bra_ket
 
-   subroutine precomp_bk_mat(npnts, r_vals, maxvi, maxvf, vibs_i, vib_f, &
-                             dyspl, vib_bk_mat)
+   subroutine precomp_bk_mat(npnts, r_vals, maxvi, maxvf, &
+                             vibs_i, vib_f, dyspl, vib_bk_mat)
       implicit none
       integer, intent(in)            :: npnts, maxvi, maxvf
       real(8), intent(in)            :: r_vals(npnts), vibs_i(maxvi, npnts), vib_f(maxvf, npnts)

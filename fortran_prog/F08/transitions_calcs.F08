@@ -1,6 +1,6 @@
 module ints_trans
    use mod_spline, only: spline1d, init_spline, eval_spline
-   use readData, only: RvbLvl, CoeffDict
+   use readData, only: RvbLvl, CoeffDict, Coeffkey, CoeffComp
    use dyson_calc, only: DysonSplineEntry
    use rovib_calcs, only: rot_factor
    implicit none
@@ -14,11 +14,13 @@ module ints_trans
 
 contains
 
-   subroutine trans_amp_coherentROT(lvli, lvlf, vib_bk_mat, coeffsi, coeffsf, dJmax, mat_abs, mat_coh)
+   subroutine trans_amp_coherentROT(vmax_i, vmax_f, lvli, lvlf, vib_bk_mat, coeffsi, coeffsf, &
+                                    dJmax, mat_abs, mat_coh)
       implicit none
       type(RvbLvl), intent(in)       :: lvli, lvlf
       type(CoeffDict), intent(in)    :: coeffsi, coeffsf
-      complex(8), intent(in)         :: vib_bk_mat(0:, 0:)
+      integer, intent(in)            :: vmax_i, vmax_f
+      real(8), intent(in)            :: vib_bk_mat(vmax_i, vmax_f)
       real(8), intent(in)            :: dJmax
       real(8), intent(out)           :: mat_abs
       complex(8), intent(out)        :: mat_coh
@@ -102,20 +104,69 @@ contains
       buffer(nrows) = line
    end subroutine append_trans
 
-   subroutine trans_tab(nlvl_i, nlvl_f, nvibmax, cf_i, cf_f, ncombs, &
-                        lvl_i, lvl_f, coeff_i, coeff_f, dys_spl, ints_tab)
+   subroutine trans_tab(nlvl_i, nlvl_f, nvibmax_i, nvibmax_f, cf_i, cf_f, ncombs, dJmax, &
+                        ZPEi, ZPEf, Esti, Estf, &
+                        vib_bk_mat, lvl_i, lvl_f, coeff_i, coeff_f, dys_spl, ints_tab)
       implicit none
-      integer, intent(in)                           :: nlvl_i, nlvl_f, cf_i, cf_f, ncombs, nvibmax
+
+      real(8), parameter                            :: EH_TO_EV = 219474.641363d0, &
+                                                       EV_TO_CM = 8065.543937d0
+
+      integer, intent(in)                           :: nlvl_i, nlvl_f, cf_i, cf_f, ncombs, nvibmax_i, nvibmax_f
+      real(8), intent(in)                           :: dJmax, ZPEi, ZPEf, Esti, Estf
+      real(8), intent(in)                           :: vib_bk_mat(nvibmax_i, nvibmax_f)
       type(RvbLvl), intent(in)                      :: lvl_i(nlvl_i), lvl_f(nlvl_f)
-      type(CoeffDict), intent(in)                   :: coeff_i(cf_i), coeff_f(cf_f)
+      type(CoeffDict), intent(in)                   :: coeff_i, coeff_f
       type(DysonSplineEntry), intent(in)            :: dys_spl(ncombs)
 
       type(TransitionRow), allocatable, intent(out) :: ints_tab(:)
+
       type(TransitionRow), allocatable              :: buffer(:)
       type(TransitionRow)                           :: line
-      real(8)                                       :: vib_bk_mat(nvibmax, nvibmax)
+      type(RvbLvl)                                  :: ilvl, jlvl
+      type(CoeffComp)                               :: comp_i, comp_f
+      type(CoeffKey)                                :: key_i, key_f
 
       integer                                       :: nrows
+
+      nrows = 0
+      do i = 1, nlvl_i
+         associate (ilvl => lvl_i(i))
+            sigma_i = ilvl%Sigma
+
+            key_i%J = ilvl%J
+            key_i%parity = ilvl%parity
+            key_i%int_indx = ilvl%int_indx
+
+            do j = 1, nlvl_f
+               associate (jlvl => lvl_f(j))
+                  sigma_f = jlvl%Sigma
+
+                  key_f%J = jlvl%J
+                  key_f%parity = jlvl%parity
+                  key_f%int_indx = jlvl%int_indx
+
+                  call trans_energy(ilvl%Eval, jlvl%Eval, ZPEi, ZPEf, &
+                                    Esti, Estf, dE)
+
+                  call trans_amp_coherentROT(vmax_i=nvibmax_i, vmax_f=nvibmax_f, &
+                                             lvli=ilvl, lvlf=jlvl, vib_bk_mat=vib_bk_mat, coeffsi=coeff_i, coeffsf=coeff_f, &
+                                             dJmax=dJmax, mat_abs=mat_abs, mat_coh=mat_coh)
+
+                  line%init_lvl = ilvl; line%end_lvl = jlvl
+                  line%Ei_eV = ilvl%Eval/EV_TO_CM; line%Ef_eV = jlvl%Eval/EV_TO_CM
+                  line%DeltaE_eV = dE/EV_TO_CM
+                  line%mat_coh = mat_coh; line%mat_coh_abs = mat_abs
+
+                  call append_trans(buffer, nrows, line)
+
+               end associate
+               nrows = nrows + 1
+            end do
+         end associate
+      end do
+
+      MOVE_ALLOC(buffer, ints_tab)
 
    end subroutine trans_tab
 
