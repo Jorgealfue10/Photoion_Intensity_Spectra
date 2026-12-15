@@ -1,6 +1,6 @@
 module rovib_calcs
    use mod_spline, only: spline1d, init_spline, eval_spline
-   use intCalcs, only: RvbLvl, CoeffDict
+   use readData, only: RvbLvl, CoeffDict
    implicit none
 
 contains
@@ -101,75 +101,6 @@ contains
       end do
    end do
    end subroutine rot_factor
-
-   subroutine trans_amp_coherentROT(lvli, lvlf, vib_bk_mat, coeffsi, coeffsf, dJmax, mat_abs, mat_coh)
-      implicit none
-      type(RvbLvl), intent(in)       :: lvli, lvlf
-      type(CoeffDict), intent(in)    :: coeffsi, coeffsf
-      complex(8), intent(in)         :: vib_bk_mat(0:, 0:)
-      real(8), intent(in)            :: dJmax
-      real(8), intent(out)           :: mat_abs
-      complex(8), intent(out)        :: mat_coh
-
-      real(8), parameter             :: pi = acos(-1.d0)
-      integer                        :: cf_i, cf_f
-      real(8)                        :: rotf
-      complex(8)                     :: cf_factor, phase, coherent_term
-
-      mat_abs = 0.d0; mat_coh = (0.d0, 0.d0)
-
-      if (.not. allocated(coeffsi%entries)) error stop "Bad i coeffs"
-      if (.not. allocated(coeffsf%entries)) error stop "Bad f coeffs"
-
-      do cf_i = 1, size(coeffsi%entries)
-
-         associate (key_i => coeffsi%entries(cf_i)%key &
-                    comp_i => coeffsi%entries(cf_i)%val)
-
-            if (nint(2.d0*key_i%J) /= nint(2.d0*lvli%J) .or. &
-                key_i%parity /= lvli%parity .or. &
-                key_i%int_indx /= lvli%int_indx) cycle
-
-            phase = (-1)**(-comp_i%Om)
-
-            do cf_f = 1, size(coeffsf%entries)
-
-               associate (key_f => coeffsf%entries(cf_f)%key &
-                          comp_f => coeffsf%entries(cf_f)%val)
-
-                  if (nint(2.d0*key_f%J) /= nint(2.d0*lvlf%J) .or. &
-                      key_f%parity /= lvlf%parity .or. &
-                      key_f%int_indx /= lvlf%int_indx) cycle
-
-                  cf_factor = conjg(comp_f%coeff)*comp_i%coeff
-                  call rot_factor(lvli%J, lvlf%J, comp_i%Om, comp_f%Om, dJmax, rotf)
-
-                  coherent_term = phase*rotf*cf_factor* &
-                                  vib_bk_mat(comp_f%v_basis, comp_i%v_basis)
-
-                  mat_coh = mat_coh + coherent_term
-                  mat_abs = mat_abs + abs(coherent_term)
-               end associate
-            end do
-         end associate
-      end do
-   end subroutine trans_amp_coherentROT
-
-   subroutine trans_energy(Ei, Ef, ZPEi, ZPEf, Esti, Estf, dE)
-      implicit none
-      real(8), parameter     :: EH_TO_CM = 219474.631363d0
-      real(8), intent(in)    :: Ei, Ef, ZPEi, ZPEf, Esti, Estf
-      real(8), intent(out)   :: dE
-      real(8)                :: Ei_rel, Ef_rel, Ei_abs, Ef_abs
-
-      Ei_rel = (Ei + ZPEi)/EH_TO_CM
-      Ef_rel = (Ef + ZPEf)/EH_TO_CM
-
-      Ei_abs = Esti + Ei_rel
-      Ef_abs = Estf + Ef_rel
-
-      dE = Ef_abs - Ei_abs
-   end subroutine trans_energy
 
    !Vibrational BraKet computation
    real(8) function bra_ket(npnts, vib_i, vib_f, dymat)

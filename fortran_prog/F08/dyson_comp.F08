@@ -244,4 +244,91 @@ contains
 
    end subroutine read_dyson_file
 
+   subroutine dys_comb(raw, mode, combined)
+      implicit none
+      type(DysonDict), intent(in)        :: raw(:)
+      character(*), optional, intent(in) :: mode
+      type(DysonDict), intent(out)       :: combined
+
+      character(:), allocatable          :: method
+      integer                            :: m, k, pos
+
+      method = "quadrature"
+      if (present(mode)) method = trim(mode)
+
+      if (method /= "quadrature" .and. method /= "sum" .and. method /= "subs") &
+         error stop "Dyson comb mode must be 'quadrature', 'sum' or 'subs'"
+
+      allocate (combined%entries(0))
+      if (.not. allocated(raw%entries)) return
+
+      do k = 1, size(raw(m)%entries)
+         associate (src => raw(m)%entries(k))
+            if (.not. allocated(src%val%dys)) &
+               error stop "Dyson data not okay"
+
+            pos = find_dyson(combined, src%key)
+
+            if (pos == 0) then
+               combined%entries = [combined%entries, src]
+               pos = size(combined%entries)
+
+               if (method == "quadrature") &
+                  combined%entries(pos)%val%dys = src%val%dys**2
+               cycle
+            end if
+
+            associate (dst => combined%entries(pos)%val)
+               if (size(dst%dys) /= size(src%val%dys)) &
+                  error stop "Different size of Dys values"
+
+               select case (method)
+               case ("quadrature")
+                  dst%dys = dst%dys + src%val%dys**2
+               case ("sum")
+                  dst%dys = dst%dys + src%val%dys
+               case ("subs")
+                  dst = src%val
+               end select
+            end associate
+         end associate
+      end do
+
+      if (method == "quadrature") then
+         do k = 1, size(combined%entries)
+            associate (dys => combined%entries(k)%val%dys)
+               dys = sqrt(dys)
+            end associate
+         end do
+      end if
+
+   end subroutine dys_comb
+
+   subroutine init_dys_spline(combined, r_ref, splines)
+      implicit none
+      type(DysonDict), intent(in)                      :: combined
+      real(8), intent(in)                              :: r_ref(:)
+      type(DysonSplineEntry), allocatable, intent(out) :: splines(:)
+      integer                                          :: k
+
+      if (.not. allocated(combined%entries)) then
+         allocate (splines(0))
+         return
+      end if
+
+      allocate (splines(size(combined%entries)))
+
+      do k = 1, size(combined%entries)
+         associate (entry => combined%entries(k))
+            if (.not. allocated(entry%val%dys)) &
+               error stop "Not enough values to init spline"
+
+            splines(k)%sigma_i = nint(2.d0*entry%key%sigma_i)
+            splines(k)%sigma_f = nint(2.d0*entry%key%sigma_f)
+
+            call init_spline(splines(k)%spline, r_ref, entry%val%dys)
+         end associate
+      end do
+   end subroutine init_dys_spline
+
 end module dyson_calc

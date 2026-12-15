@@ -1,4 +1,4 @@
-module intCalcs
+module readData
    implicit none
 
    type RvbLvl
@@ -47,12 +47,6 @@ module intCalcs
       integer, allocatable :: indx(:)
       real(real64), allocatable :: sigma(:)
    end type DysonEntry
-
-   type state_map
-      character(len=20) :: name
-      integer, allocatable :: idx(:)
-      real(8), allocatable :: val(:)
-   end type state_map
 
 contains
 
@@ -337,5 +331,5 @@ contains
       end do
    end function
 
-end module intCalcs
+end module readData
 
