@@ -29,7 +29,7 @@ module readData
 
    type, private :: CoeffEntry
       type(Coeffkey) :: key
-      type(CoeffComp) :: val
+      type(CoeffComp), allocatable :: val(:)
    end type CoeffEntry
 
    type, public :: CoeffDict
@@ -75,29 +75,27 @@ contains
       class(CoeffDict), intent(inout) :: self
       type(CoeffKey), intent(in)      :: key
       type(CoeffComp), intent(in)     :: val
-      type(CoeffEntry), allocatable   :: new(:)
+      type(CoeffEntry)                :: new
       integer :: pos
 
       pos = find_key(self, key)
       if (pos > 0) then
-         self%entries(pos)%val = val
+         self%entries(pos)%val = [self%entries(pos)%val, val]
          return
       end if
 
-      if (allocated(self%entries)) then
-         allocate (new, source=[self%entries, CoeffEntry(key, val)])
-      else
-         allocate (new, source=[CoeffEntry(key, val)])
-      end if
+      new%key = key
+      new%val = [val]
 
-      call move_alloc(nuevas, self%entries)
+      if (.not. allocated(self%entries)) allocate (self%entries(0))
+      self%entries = [self%entries, new]
    end subroutine coeff_put
 
    subroutine coeff_get(self, key, val, found)
-      class(CoeffDict), intent(in) :: self
-      type(Coeffkey), intent(in)   :: key
-      type(CoeffComp), intent(out) :: val
-      logical, intent(out)         :: found
+      class(CoeffDict), intent(in)              :: self
+      type(Coeffkey), intent(in)                :: key
+      type(CoeffComp), allocatable, intent(out) :: val(:)
+      logical, intent(out)                      :: found
       integer :: pos
 
       pos = find_key(self, key)

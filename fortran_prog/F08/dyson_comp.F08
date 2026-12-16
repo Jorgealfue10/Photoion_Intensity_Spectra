@@ -23,6 +23,11 @@ module dyson_calc
       type(Dys_Val) :: val
    end type Dys_Entry
 
+   type, public :: DysonRaw
+      private
+      type(Dys_Entry), allocatable :: entries(:)
+   end type DysonRaw
+
    type :: DysonDict
       private
       type(Dys_entry), allocatable :: entries(:)
@@ -36,6 +41,10 @@ module dyson_calc
       type(spline1d)     :: spline
       integer            :: sigma_i, sigma_f
    end type DysonSplineEntry
+
+   type :: VibBKSlot
+      real(8), allocatable :: mat(:, :)
+   end type VibBKSlot
 
 contains
 
@@ -138,9 +147,35 @@ contains
       end do
    end subroutine read_dyson_map
 
+   subroutine build_dys_raw(neutral, cation, raw)
+      implicit none
+      type(DysonEntry), intent(in) :: neutral, cation
+      type(DysonRaw), intent(out)  :: raw
+      integer                      :: i, j, k, idx_i, idx_f
+
+      if (neutral%n_indx /= 1 .and. neutral%n_indx /= neutral%n_sigma) &
+         error stop "Bad neutral dyson map"
+      if (cation%n_indx /= 1 .and. cation%n_indx /= cation%n_sigma) &
+         error stop "Bad cation dyson map"
+
+      allocate (raw%entries(neutral%n_sigma*cation%n_sigma))
+
+      k = 0
+      do i = 1, neutral%n_sigma
+         idx_i = neutral%indx(min(i, neutral%n_indx))
+         do j = 1, cation%n_sigma
+            idx_f = cation%indx(min(j, cation%n_indx))
+            k = k + 1
+            raw%entries(k)%key = Dys_Key(neutral%sigma(i), cation%sigma(j))
+            raw%entries(k)%val%indx = [idx_i, idx_f]
+         end do
+      end do
+
+   end subroutine build_dys_raw
+
    subroutine read_dyson_raw(dic, dyson_path, r_ref, bohr_to_angstrom)
       implicit none
-      type(DysonDict), intent(inout)        :: dic
+      type(DysonRaw), intent(inout)        :: dic
       character(*), intent(in)              :: dyson_path
       real(8), allocatable, intent(out)     :: r_ref(:)
       logical, optional, intent(in)         :: bohr_to_angstrom
@@ -246,12 +281,12 @@ contains
 
    subroutine dys_comb(raw, mode, combined)
       implicit none
-      type(DysonDict), intent(in)        :: raw
+      type(DysonRaw), intent(in)        :: raw
       character(*), optional, intent(in) :: mode
       type(DysonDict), intent(out)       :: combined
 
       character(:), allocatable          :: method
-      integer                            :: m, k, pos
+      integer                            :: k, pos
 
       method = "quadrature"
       if (present(mode)) method = trim(mode)

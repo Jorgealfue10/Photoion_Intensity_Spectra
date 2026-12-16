@@ -2,7 +2,7 @@ module ints_trans
    use mod_spline, only: spline1d, init_spline, eval_spline
    use readData, only: RvbLvl, CoeffDict, Coeffkey, CoeffComp
    use dyson_calc, only: DysonSplineEntry
-   use rovib_calcs, only: rot_factor
+   use rovib_calcs, only: rot_factor, precomp_bk_mat
    implicit none
 
    type :: TransitionRow
@@ -12,57 +12,67 @@ module ints_trans
       real(8)           :: mat_coh_abs
    end type TransitionRow
 
+   type :: VibBKSlot
+      real(8), allocatable :: mat(:, :)
+   end type VibBKSlot
+
 contains
 
-   subroutine trans_amp_coherentROT(vmax_i, vmax_f, lvli, lvlf, vib_bk_mat, coeffsi, coeffsf, &
-                                    dJmax, mat_abs, mat_coh)
+   subroutine trans_amp_coherentROT(lvli, lvlf, comps_i, comps_f, bk_by_sigma, &
+                                    dJmax, mat_abs, mat_coh, found_dyson)
       implicit none
-      type(RvbLvl), intent(in)       :: lvli, lvlf
-      type(CoeffDict), intent(in)    :: coeffsi, coeffsf
-      integer, intent(in)            :: vmax_i, vmax_f
-      real(8), intent(in)            :: vib_bk_mat(vmax_i, vmax_f)
-      real(8), intent(in)            :: dJmax
-      real(8), intent(out)           :: mat_abs
-      complex(8), intent(out)        :: mat_coh
+      type(RvbLvl), intent(in)                        :: lvli, lvlf
+      type(CoeffComp), intent(in)                     :: comps_i(:), comps_f(:)
+      type(VibBKSlot), allocatable, intent(in)        :: bk_by_sigma(:, :)
+      real(8), intent(in)                             :: dJmax
+      real(8), intent(out)                            :: mat_abs
+      complex(8), intent(out)                         :: mat_coh
+      logical, intent(out)                            :: found_dyson
 
-      real(8), parameter             :: pi = acos(-1.d0)
-      integer                        :: cf_i, cf_f
-      real(8)                        :: rotf
-      complex(8)                     :: cf_factor, phase, coherent_term
+      real(8), parameter                              :: pi = axos(-1.d0)
+      integer                                         :: i, j, si, sf, vi, vf
+      real(8)                                         :: rotf
+      complex(8)                                      :: phase, cf_factor, coh_term
 
-      mat_abs = 0.d0; mat_coh = (0.d0, 0.d0)
+      mat_abs = 0.d0; mat_coh = (0.d0, 0.d0); found_dyson = .false.
 
-      if (.not. allocated(coeffsi%entries)) error stop "Bad i coeffs"
-      if (.not. allocated(coeffsf%entries)) error stop "Bad f coeffs"
+      if (.not. allocated(bk_by_sigma)) return
 
-      do cf_i = 1, size(coeffsi%entries)
+      do i = 1, size(comps_i)
+         associate (comp_i => comps_i(i))
+            si = nint(2.d0*comp_i%Sigma)
+            if (si < lbound(bk_by_sigma, 1) .or. &
+                si > ubound(bk_by_sigma, 1)) cycle
 
-         associate (key_i => coeffsi%entries(cf_i)%key, &
-                    comp_i => coeffsi%entries(cf_i)%val)
+            vi = comp_i%v_basis
+            phase = exp(cmplx(0.d0, -pi*comp_i%Om, kind=8))
 
-            if (nint(2.d0*key_i%J) /= nint(2.d0*lvli%J) .or. &
-                key_i%parity /= lvli%parity .or. &
-                key_i%int_indx /= lvli%int_indx) cycle
+            do j = 1, size(comps_f)
+               associate (comp_f => comps_f(j))
+                  sf = nint(2.d0*comp_f%Sigma)
+                  if (sf < lbound(bk_by_sigma, 2) .or. &
+                      sf > ubound(bk_by_sigma, 2)) cycle
 
-            phase = (-1)**(-comp_i%Om)
+                  if (.not. allocated(bk_by_sigma(si, sf)%mat)) cycle
 
-            do cf_f = 1, size(coeffsf%entries)
+                  vf = comp_f%v_basis
 
-               associate (key_f => coeffsf%entries(cf_f)%key, &
-                          comp_f => coeffsf%entries(cf_f)%val)
+                  associate (bk => bk_by_sigma(si, sf)%mat)
+                     if (vi < lbound(bk, 2) .or. vi > ubound(bk, 2) .or. &
+                         vf < lbound(bk, 1) .or. vf > ubound(bk, 1)) &
+                        error stop "v_basis inconsistent"
 
-                  if (nint(2.d0*key_f%J) /= nint(2.d0*lvlf%J) .or. &
-                      key_f%parity /= lvlf%parity .or. &
-                      key_f%int_indx /= lvlf%int_indx) cycle
+                     found_dyson = .true.
+                     cf_factor = conjg(comp_f%coeff)*comp_i%coeff
 
-                  cf_factor = conjg(comp_f%coeff)*comp_i%coeff
-                  call rot_factor(lvli%J, lvlf%J, comp_i%Om, comp_f%Om, dJmax, rotf)
+                     call rot_factor(lvli%J, lvlf%J, &
+                                     comp_i%Om, comp_f%Om, &
+                                     dJmax, rotf)
 
-                  coherent_term = phase*rotf*cf_factor* &
-                                  vib_bk_mat(comp_f%v_basis, comp_i%v_basis)
-
-                  mat_coh = mat_coh + coherent_term
-                  mat_abs = mat_abs + abs(coherent_term)
+                     coh_term = phase*rotf*cf_factor*bk(vf, vi)
+                     mat_coh = mat_coh + coh_term
+                     mat_abs = mat_abs + abs(coh_term)
+                  end associate
                end associate
             end do
          end associate
@@ -85,6 +95,39 @@ contains
       dE = Ef_abs - Ei_abs
    end subroutine trans_energy
 
+   subroutine precomp_bk_by_sigma(r_vals, vibs_i, vibs_f, dys_spl, bk_by_sigma)
+      implicit none
+      real(8), intent(in)                :: r_vals(:)
+      real(8), intent(in)                :: vibs_i(:, :), vibs_f(:, :)
+      type(DysonSplineEntry), intent(in) :: dys_spl(:)
+      type(VibBKSlot), allocatable, intent(out) :: bk_by_sigma(:, :)
+
+      integer                                   :: npnts, nvibmax_i, nvibmax_f
+      integer                                   :: k, si, sf
+
+      npnts = size(r_vals)
+      nvibmax_i = size(vibs_i, 2); nvibmax_f = size(vibs_f, 2)
+
+      if (size(vibs_i, 1) /= npnts .or. size(vibs_f, 1) /= npnts) &
+         error stop "Radial grid not consistent"
+
+      allocate (bk_by_sigma( &
+                minval(dys_spl%sigma_i):maxval(dys_spl%sigma_i), &
+                minval(dys_spl%sigma_f):maxval(dys_spl%sigma_f)))
+
+      do k = 1, size(dys_spl)
+         si = dys_spl(k)%sigma_i; sf = dys_spl(k)%sigma_f
+
+         if (allocated(bk_by_sigma(si, sf)%mat)) &
+            error stop "Sigma pair duplicated"
+
+         allocate (bk_by_sigma(si, sf)%mat(0:nvibmax_f, 0:nvibmax_i))
+         call precomp_bk_mat(npnts, r_vals, nvibmax_i, nvibmax_f, &
+                             vibs_i, vibs_f, dyspl(k)%spline, &
+                             bk_by_sigma(si, sf)%mat)
+      end do
+   end subroutine precomp_bk_by_sigma
+
    subroutine append_trans(buffer, nrows, line)
       implicit none
       type(TransitionRow), allocatable, intent(inout) :: buffer(:)
@@ -104,71 +147,76 @@ contains
       buffer(nrows) = line
    end subroutine append_trans
 
-   subroutine trans_tab(nlvl_i, nlvl_f, nvibmax_i, nvibmax_f, cf_i, cf_f, ncombs, dJmax, &
-                        ZPEi, ZPEf, Esti, Estf, &
-                        vib_bk_mat, lvl_i, lvl_f, coeff_i, coeff_f, dys_spl, ints_tab)
+   subroutine trans_tab(lvl_i, lvl_f, coeff_i, coeff_f, r_vals, vibs_i, vibs_f, &
+                        dys_spl, dJmax, ZPEi, ZPEf, Esti, Estf, ints_tab, &
+                        missing_coeff, missing_dyson)
       implicit none
+      type(RvbLvl), intent(in)                           :: lvl_i(:), lvl_f(:)
+      type(CoeffDict), intent(in)                        :: coeff_i, coeff_f
+      real(8), intent(in)                                :: r_vals(:), vibs_i(:, :), vibs_f(:, :)
+      type(DysonSplineEntry), intent(in)                 :: dys_spl(:)
+      real(8), intent(in)                                :: dJmax, ZPEi, ZPEf, Esti, Estf
+      type(TransitionRow), allocatable, intent(out)      :: ints_tab(:)
+      character(*), optional, intent(in)                 :: missing_coeff, missing_dyson
 
-      real(8), parameter                            :: EH_TO_EV = 219474.641363d0, &
-                                                       EV_TO_CM = 8065.543937d0
+      real(8), parameter                                 :: EV_TO_CM = 8065.543927d0
+      real(8), parameter                                 :: EH_TO_EV = 27.2114d0
 
-      integer, intent(in)                           :: nlvl_i, nlvl_f, cf_i, cf_f, ncombs, nvibmax_i, nvibmax_f
-      real(8), intent(in)                           :: dJmax, ZPEi, ZPEf, Esti, Estf
-      real(8), intent(in)                           :: vib_bk_mat(nvibmax_i, nvibmax_f)
-      type(RvbLvl), intent(in)                      :: lvl_i(nlvl_i), lvl_f(nlvl_f)
-      type(CoeffDict), intent(in)                   :: coeff_i, coeff_f
-      type(DysonSplineEntry), intent(in)            :: dys_spl(ncombs)
+      type(VibBKSlot), allocatable                       :: bk_by_sigma(:, :)
+      type(CoeffComp), allocatable                       :: comps_i(:), comps_f(:)
+      type(TransitionRow), allocatable                   :: buffer(:)
+      type(TransitionRow)                                :: line
+      type(CoeffKey)                                     :: key_i, key_f
+      character(:), allocatable                          :: coeff_mode, dyson_mode
+      logical                                            :: found_i, found_f, found_dyson
+      integer                                            :: i, j, nrows
+      real(8)                                            :: dE, mat_abs
+      complex(8)                                         :: mat_coh
 
-      type(TransitionRow), allocatable, intent(out) :: ints_tab(:)
+      coeff_mode = "error"; dyson_mode = "skip"
+      if (coeff_mode /= "error" .and. coeff_mode /= "skip") &
+         error stop "missing coeff error"
+      if (dyson_mode /= "error" .and. dyson_mode /= "skip") &
+         error stop "missing dyson error"
 
-      type(TransitionRow), allocatable              :: buffer(:)
-      type(TransitionRow)                           :: line
-      type(RvbLvl)                                  :: ilvl, jlvl
-      type(CoeffComp)                               :: comp_i, comp_f
-      type(CoeffKey)                                :: key_i, key_f
-
-      integer                                       :: nrows, i, j
-      real(8)                                       :: dE, mat_abs, mat_coh, sigma_i, sigma_f
+      call precomp_bk_by_sigma(r_vals, vibs_i, vibs_f, dys_spl, bk_by_sigma)
 
       nrows = 0
-      do i = 1, nlvl_i
-         associate (ilvl => lvl_i(i))
-            sigma_i = ilvl%Sigma
+      do i = 1, size(lvl_i)
+         key_i = CoeffKey(lvl_i(i)%J, lvl_i(i)%parity, lvl_i(i)%int_indx)
+         call coeff_i%get(key_i, comps_i, found_i)
 
-            key_i%J = ilvl%J
-            key_i%parity = ilvl%parity
-            key_i%int_indx = ilvl%int_indx
+         do j = 1, size(lvl_f)
+            key_f = CoeffKey(lvl_f(j)%J, lvl_f(j)%parity, lvl_f(j) &int_indx)
+            call coeff_f%get(key_f, comps_f, found_f)
 
-            do j = 1, nlvl_f
-               associate (jlvl => lvl_f(j))
-                  sigma_f = jlvl%Sigma
+            call trans_energy(lvl_i(i)%Eval, lvl_f(j)%Eval, &
+                              ZPEi, ZPEf, Esti, Estf, dE)
+            if (dE <= 0.d0) cycle
 
-                  key_f%J = jlvl%J
-                  key_f%parity = jlvl%parity
-                  key_f%int_indx = jlvl%int_indx
+            call trans_amp_coherentROT(lvl_i(i), lvl_f(j), &
+                                       comps_i, comps_f, bk_by_sigma, &
+                                       dJmax, mat_abs, mat_coh, found_dyson)
 
-                  call trans_energy(ilvl%Eval, jlvl%Eval, ZPEi, ZPEf, &
-                                    Esti, Estf, dE)
+            if (.not. found_dyson) then
+               if (dyson_mode == "error") then
+                  error stop 1
+               end if
+               cycle
+            end if
 
-                  call trans_amp_coherentROT(vmax_i=nvibmax_i, vmax_f=nvibmax_f, &
-                                             lvli=ilvl, lvlf=jlvl, vib_bk_mat=vib_bk_mat, coeffsi=coeff_i, coeffsf=coeff_f, &
-                                             dJmax=dJmax, mat_abs=mat_abs, mat_coh=mat_coh)
+            line%init_lvl = lvl_i(i); line%end_lvl = lvl_f(j)
+            line%Ei_eV = (lvl_i(i)%Eval + ZPEi)/EV_TO_CM
+            line%Ef_eV = (lvl_f(j)%Eval + ZPEf)/EV_TO_CM
+            line%DE_eV = dE*EH_TO_EV
+            line%mat_coh = mat_coh; line%mat_coh_abs = mat_abs
 
-                  line%init_lvl = ilvl; line%end_lvl = jlvl
-                  line%Ei_eV = ilvl%Eval/EV_TO_CM; line%Ef_eV = jlvl%Eval/EV_TO_CM
-                  line%DE_eV = dE/EV_TO_CM
-                  line%mat_coh = mat_coh; line%mat_coh_abs = mat_abs
-
-                  call append_trans(buffer, nrows, line)
-
-               end associate
-               nrows = nrows + 1
-            end do
-         end associate
+            call append_trans(buffer, nrows, line)
+         end do
       end do
 
-      call MOVE_ALLOC(buffer, ints_tab)
-
+      if (nrows == 0) error stop "No ints generated"
+      ints_tab = buffer(:nrows)
    end subroutine trans_tab
 
 end module ints_trans
