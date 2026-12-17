@@ -186,12 +186,29 @@ contains
          key_i = CoeffKey(lvl_i(i)%J, lvl_i(i)%parity, lvl_i(i)%int_indx)
          call coeff_i%get(key_i, comps_i, found_i)
 
+         if (.not. found_i) then
+            if (coeff_mode == "error") then
+               error stop "Neutral molecule coeff_mode error"
+            else
+               cycle
+            end if
+         end if
+
          do j = 1, size(lvl_f)
             key_f = CoeffKey(lvl_f(j)%J, lvl_f(j)%parity, lvl_f(j) &int_indx)
             call coeff_f%get(key_f, comps_f, found_f)
 
+            if (.not. found_f) then
+               if (coeff_mode == "error") then
+                  error stop "Cation molecule coeff_mode error"
+               else
+                  cycle
+               end if
+            end if
+
             call trans_energy(lvl_i(i)%Eval, lvl_f(j)%Eval, &
                               ZPEi, ZPEf, Esti, Estf, dE)
+
             if (dE <= 0.d0) cycle
 
             call trans_amp_coherentROT(lvl_i(i), lvl_f(j), &
