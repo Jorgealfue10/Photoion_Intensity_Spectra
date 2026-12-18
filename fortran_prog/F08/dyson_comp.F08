@@ -260,7 +260,7 @@ contains
 
          hash = index(line, '#')
          if (hash > 0) line(hash:) = ' '
-         if verify(line, ' '//achar(9)//achar(13) == 0) cycle
+         if (verify(line, ' '//achar(9)//achar(13)) == 0) cycle
 
          if (n == size(data, 2)) then
             allocate (larger(2, 2*size(data, 2)))

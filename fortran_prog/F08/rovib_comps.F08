@@ -90,8 +90,8 @@ contains
       do ik = 1, size(K_vals)
          K = K_vals(ik)
          if ((K < abs(Ji - Jf)) .or. K > (Ji + Jf)) cycle
-         suma_J = J_i + J_f + K
-         if (abs(suma_J - real(anint(suma_J)) > tol) cycle
+         suma_J = Ji + Jf + K
+         if (abs(suma_J - real(anint(suma_J))) > tol) cycle
          do iom = 0, nint(2.0*K)
             dOm = -K + real(iom)
             if (abs(Omi + dOm - Omf) > tol) cycle

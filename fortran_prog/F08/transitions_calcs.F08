@@ -29,7 +29,7 @@ contains
       complex(8), intent(out)                         :: mat_coh
       logical, intent(out)                            :: found_dyson
 
-      real(8), parameter                              :: pi = axos(-1.d0)
+      real(8), parameter                              :: pi = acos(-1.d0)
       integer                                         :: i, j, si, sf, vi, vf
       real(8)                                         :: rotf
       complex(8)                                      :: phase, cf_factor, coh_term
@@ -123,7 +123,7 @@ contains
 
          allocate (bk_by_sigma(si, sf)%mat(0:nvibmax_f, 0:nvibmax_i))
          call precomp_bk_mat(npnts, r_vals, nvibmax_i, nvibmax_f, &
-                             vibs_i, vibs_f, dyspl(k)%spline, &
+                             vibs_i, vibs_f, dys_spl(k)%spline, &
                              bk_by_sigma(si, sf)%mat)
       end do
    end subroutine precomp_bk_by_sigma
@@ -195,7 +195,7 @@ contains
          end if
 
          do j = 1, size(lvl_f)
-            key_f = CoeffKey(lvl_f(j)%J, lvl_f(j)%parity, lvl_f(j) &int_indx)
+            key_f = CoeffKey(lvl_f(j)%J, lvl_f(j)%parity, lvl_f(j)%int_indx)
             call coeff_f%get(key_f, comps_f, found_f)
 
             if (.not. found_f) then
