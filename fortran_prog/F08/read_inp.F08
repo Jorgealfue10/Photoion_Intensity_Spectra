@@ -2,7 +2,23 @@ module readinps
    use readData, only: RvbLvl, CoeffComp, CoefdDict, DysonEntry
    implicit none
 
-   subroutine read_gen_inp()
+contains
+
+   subroutine read_gen_inp(inpfile, ZPEN, ZPEC, EstN, EstC, nvib, njtot, &
+                           dJmax, nvibN, nvibC, nJN, nJC, rmin, rmax, npts, &
+                           gen_path, pathN, pathC, dyspath, outfile, &
+                           comb_mode, typ_spl, miss_dys, miss_coeff, min_int)
+      implicit none
+      character(*), intent(in)                           :: inpfile
+      real(8), intent(out)                               :: ZPEN, ZPEC, EstN, EstC, dJmax, rmin, rmax
+      integer, intent(out)                               :: nvib, njtot, nvibN, nvibC, nJN, nJC, npts
+      character(*), intent(out)                          :: gen_path, pathN, pathC, dyspath, outfile
+      character(*), intent(out)                          :: comb_mode, typ_spl
+      character(*), optional, intent(out)                :: miss_dys, miss_coeff
+      real(8), optional, intent(out)                     :: min_int
+
+      character(*)                                       :: key, line
+      integer                                            :: iuninp, ios
 
       do
          read (iuninp, '(A)', iostat=ios) line
@@ -41,11 +57,11 @@ module readinps
             read (line, *, iostat=ios) key, sttN, sttC
          case ("output")
             read (line, *, iostat=ios) key, outfile
-            ! Optional arguments
          case ("dyson-mode")
             read (line, *, iostat=ios) key, comb_mode
          case ("spline")
             read (line, *, iostat=ios) key, typ_spl
+            ! Optional arguments
          case ("missing-dyson")
             read (line, *, iostat=ios) key, miss_dys
          case ("missing-coeff")
@@ -54,7 +70,6 @@ module readinps
             read (line, *, iostat=ios) key, min_int
          end select
       end do
-
    end subroutine read_gen_inp
 
 end module readinps

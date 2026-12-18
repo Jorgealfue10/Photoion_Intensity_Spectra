@@ -52,9 +52,9 @@ contains
 
    integer function find_key(self, key)
       class(CoeffDict), intent(in) :: self
-      type(CoeffKey), intent(in) :: key
-      type(CoeffKey)             :: actual
-      integer :: i
+      type(CoeffKey), intent(in)   :: key
+      type(CoeffKey)               :: actual
+      integer                      :: i, pos
 
       pos = 0
       if (.not. allocated(self%entries)) return
@@ -278,7 +278,7 @@ contains
 
       num_lin = 0
       do
-         read (iunit, '(A)', iostat=ios, iosmsg=msg) line
+         read (iunit, '(A)', iostat=ios, iomsg=msg) line
          if (IS_IOSTAT_END(ios)) exit
          num_lin = num_lin + 1
 
