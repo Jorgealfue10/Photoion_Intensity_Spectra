@@ -24,7 +24,7 @@ contains
       end do
    end function
 
-   subroutine W3_exp(J1, J2, J3, m1, m2, m3, w3)
+   subroutine W3_exp_bckup(J1, J2, J3, m1, m2, m3, w3)
       implicit none
       real(8), intent(in)    :: J1, J2, J3, m1, m2, m3
       real(8), intent(out)   :: w3
@@ -41,14 +41,14 @@ contains
       N = int(min(int(J1 + J2 - J3), int(J1 - m1), int(J2 + m2)))
 
       deltaK = kronecker(int(m1 + m2 + m3), 0)
-      m1pf = int((-1)**(J1 - J2 - m3))
+      m1pf = (-1)**nint(J1 - J2 - m3)
 
       r11 = int(J1 + J2 - J3); r11 = fact(r11)
       r12 = int(J1 - J2 + J3); r12 = fact(r12)
       r13 = int(-J1 + J2 + J3); r13 = fact(r13)
       r14 = int(J1 + J2 + J3 + 1); r14 = fact(r14)
 
-      first_root = sqrt(float((r11*r12*r13)/r14))
+      first_root = sqrt((real(r11, 8)*real(r12, 8)*real(r13, 8))/(real(r14, 8)))
 
       r21 = int(J1 - m1); r21 = fact(r21)
       r22 = int(J1 + m1); r22 = fact(r22)
@@ -57,22 +57,86 @@ contains
       r25 = int(J3 - m3); r25 = fact(r25)
       r26 = int(J3 + m3); r26 = fact(r26)
 
-      second_root = sqrt(float(r21*r22*r23*r24*r25*r26))
+      second_root = sqrt((real(r21, 8)*real(r22, 8)*real(r23, 8)* &
+                          real(r24, 8)*real(r25, 8)*real(r26, 8)))
 
       third_root = 0.d0
       do i = K, N + 1
-         m1pk = (-1)**k
+         m1pk = (-1)**i
          kf = int(i); kf = fact(kf)
          r31 = int(J1 + J2 - J3 - i); r31 = fact(r31)
          r32 = int(J1 - m1 - i); r32 = fact(r32)
          r33 = int(J2 + m2 - i); r33 = fact(r33)
-         r34 = int(J3 - J1 + m1 + i); r34 = fact(r34)
+         r34 = int(J3 - J2 + m1 + i); r34 = fact(r34)
          r35 = int(J3 - J1 - m2 + i); r35 = fact(r35)
-         coeff = m1pk/(kf*r31*r32*r33*r34*r35)
+         coeff = real(m1pk, 8)/((real(kf, 8)*real(r31, 8)* &
+                                 real(r32, 8)*real(r33, 8)*real(r34, 8)*real(r35, 8)))
          third_root = third_root + coeff
       end do
 
       w3 = deltaK*m1pf*first_root*second_root*third_root
+   end subroutine W3_exp_bckup
+
+   subroutine W3_exp(J1, J2, J3, m1, m2, m3, w3)
+      implicit none
+      real(8), intent(in)              :: J1, J2, J3, m1, m2, m3
+      real(8), intent(out)             :: w3
+
+      integer                          :: dK, K, N, m1pf, m1pk
+      integer                          :: r11, r12, r13, r14
+      integer                          :: r21, r22, r23, r24, r25, r26
+      integer                          :: r31, r32, r33, r34, r35
+
+      real(8)                          :: lr11, lr12, lr13, lr14, first_root
+      real(8)                          :: lr21, lr22, lr23, lr24, lr25, lr26, second_root
+      real(8)                          :: kp, lr31, lr32, lr33, lr34, lr35, third_root, coeff
+
+      K = int(max(0, int(J2 - J3 - m1), int(J1 - J3 + m2)))
+      N = int(min(int(J1 + J2 - J3), int(J1 - m1), int(J2 + m2)))
+      dK = kronecker(int(m1 + m2 + m3), 0)
+      m1pf = (-1)**nint(J1 - J2 - m3)
+
+      r11 = int(J1 + J2 - J3); lr11 = log_fact(r11)
+      r12 = int(J1 - J2 + J3); lr12 = log_fact(r12)
+      r13 = int(J2 - J1 + J3); lr13 = log_fact(r13)
+      r14 = int(J1 + J2 + J3 + 1); lr14 = log_fact(r14)
+
+      first_root = 0.5d0*(lr11 + lr12 + lr13 - lr14)
+
+      r21 = int(J1 - m1); lr21 = log_fact(r21)
+      r22 = int(J1 + m1); lr22 = log_fact(r22)
+      r23 = int(J2 - m2); lr23 = log_fact(r23)
+      r24 = int(J2 + m2); lr24 = log_fact(r24)
+      r25 = int(J3 - m3); lr25 = log_fact(r25)
+      r26 = int(J3 + m3); lr26 = log_fact(r26)
+
+      second_root = 0.5d0*(lr21 + lr22 + lr23 + lr24 + lr25 + lr26)
+
+      third_root = 0.d0
+      do i = K, N
+         m1pk = (-1)**i
+         kp = log_fact(i)
+         r31 = int(J1 + J2 - J3 - i); lr31 = log_fact(r31)
+         r32 = int(J1 - m1 - i); lr32 = log_fact(r32)
+         r33 = int(J2 + m2 - i); lr33 = log_fact(r33)
+         r34 = int(J3 - J2 + m1 + i); lr34 = log_fact(r34)
+         r35 = int(J3 - J1 - m2 + i); lr35 = log_fact(r35)
+!         coeff = m1pk/exp(kp + lr31 + lr32 + lr33 + lr34 + lr35)
+         coeff = m1pk*exp(first_root + second_root - (kp + lr31 + lr32 + lr33 + lr34 + lr35))
+         third_root = third_root + coeff
+      end do
+
+!      w3 = dK*m1pf*exp(first_root)*exp(second_root)*third_root
+      w3 = dK*m1pf*third_root
+
+   contains
+      elemental function log_fact(num) result(value)
+         implicit none
+         integer, intent(in) :: num
+         real(8)             :: value
+
+         value = log_gamma(real(n, 8) + 1.d0)
+      end function log_fact
    end subroutine W3_exp
 
    subroutine rot_factor(Ji, Jf, Omi, Omf, dJmax, total)
@@ -120,7 +184,7 @@ contains
       integer, intent(in)            :: npnts, maxvi, maxvf
       real(8), intent(in)            :: r_vals(npnts), vib_i(maxvi, npnts), vib_f(maxvf, npnts)
       type(spline1d), intent(in)     :: dyspl
-      real(8), intent(out)           :: vib_bk_mat(maxvi, maxvf)
+      real(8), intent(out)           :: vib_bk_mat(maxvf, maxvi)
 
       integer                        :: i, vi, vf
       real(8)                        :: dys_r(npnts), dys_mat(npnts, npnts)
@@ -132,7 +196,7 @@ contains
 
       do vi = 1, size(vib_i)
          do vf = 1, size(vib_f)
-            vib_bk_mat(vi, vf) = bra_ket(npnts, vib_i(vi, :), vib_f(vf, :), dys_mat)
+            vib_bk_mat(vf, vi) = bra_ket(npnts, vib_i(vi, :), vib_f(vf, :), dys_mat)
          end do
       end do
    end subroutine precomp_bk_mat

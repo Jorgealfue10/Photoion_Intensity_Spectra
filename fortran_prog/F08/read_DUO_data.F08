@@ -46,11 +46,11 @@ module read_data
 
 contains
 
-   integer function find_key(self, key)
+   integer function find_key(self, key) result(pos)
       class(CoeffDict), intent(in) :: self
       type(CoeffKey), intent(in)   :: key
       type(CoeffKey)               :: actual
-      integer                      :: i, pos
+      integer                      :: i
 
       pos = 0
       if (.not. allocated(self%entries)) return
@@ -130,8 +130,6 @@ contains
       character(len=256) :: line
       integer :: iunit, ios, ncurrvib, ncurrpoint, auxint
       real(kind=8) :: val, eval
-
-      fname = trim(fname)
 
       open (newunit=iunit, file=fname, status='old', action='read')
 

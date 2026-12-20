@@ -65,7 +65,8 @@ contains
                         error stop "v_basis inconsistent"
 
                      found_dyson = .true.
-                     cf_factor = conjg(comp_f%coeff)*comp_i%coeff
+                     !cf_factor = conjg(comp_f%coeff)*comp_i%coeff
+                     cf_factor = comp_f%coeff*comp_i%coeff
 
                      call rot_factor(lvli%J, lvlf%J, &
                                      comp_i%Om, comp_f%Om, &
@@ -123,7 +124,7 @@ contains
          if (allocated(bk_by_om(si, sf)%mat)) &
             error stop "Omega pair duplicated"
 
-         allocate (bk_by_omega(si, sf)%mat(0:nvibmax_f, 0:nvibmax_i))
+         allocate (bk_by_omega(si, sf)%mat(0:nvibmax_f - 1, 0:nvibmax_i - 1))
          call precomp_bk_mat(npnts, r_vals, nvibmax_i, nvibmax_f, &
                              vibs_i, vibs_f, dys_spl(k)%spline, &
                              bk_by_om(si, sf)%mat)
@@ -237,5 +238,37 @@ contains
       if (nrows == 0) error stop "No ints generated"
       ints_tab = buffer(:nrows)
    end subroutine trans_tab
+
+   subroutine write_transition_table(fname, rows)
+      implicit none
+      character(*), intent(in)           :: fname
+      type(TransitionRow), intent(int)   :: rows(:)
+      integer                            :: unit, ios, k
+
+      open (newunit=unit, file=trim(fname), status="replace", &
+            action="write", iostat=ios)
+      if (ios /= 0) error stop "Problem with output file"
+
+      write (unit, '(A)', iostat=ios) &
+         "v_i, J_i, Om_i, Sigma_i, Lambda_i, parity_i, index_i,"// &
+         "v_f, J_f, Om_f, Sigma_f, Lambda_f, parity_f, index_f,"// &
+         "Ei_eV, Ef_eV, DE_eV, mat_coh, mat_coh_abs, Dv, DJ, DOm"
+
+      if (ios /= 0) error stop "Could not write transition header"
+
+      do k = 1, size(rows)
+         associate (row => rows(k), li => rows(k)%init_lvl, lf => rows(k)%end_lvl)
+            write (unit, '(*(g0,:,1x))', iostat=ios) &
+               li%v, li%J, li%Om, li%Sigma, li%Lambda, li%parity, li%int_indx, &
+               lf%v, lf%J, lf%Om, lf%Sigma, lf%Lambda, lf%parity, lf%int_indx, &
+               row%Ei_eV, row%Ef_eV, row%DE_eV, real(row%mat_coh, 8), aimag(row%mat_coh), &
+               row%mat_coh_abs, lf%v - li%v, lf%J - li%J, lf%Om - li%Om
+         end associate
+         if (ios /= 0) error stop "Could not write transition row"
+      end do
+
+      close (iunit, iostat=ios)
+      if (ios /= 0) error stop "Could not close outfile"
+   end subroutine write_transition_table
 
 end module ints_trans

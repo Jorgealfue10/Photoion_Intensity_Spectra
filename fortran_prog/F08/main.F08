@@ -1,5 +1,6 @@
 program main_ints
    use mod_spline
+   use readinps
    use read_data
    use dyson_calc
    use rovib_calcs
@@ -7,8 +8,9 @@ program main_ints
    implicit none
 
    integer                               :: n, ios, n_states
-   character(*)                          :: inp_dys, outfile
+   character(256)                        :: inp_dys, outfile
    character(:), allocatable             :: rgrid_file
+   character(3)                          :: Nsyst, Csyst
 
    real(8)                               :: ZPEN, ZPEC, EstN, EstC, dJmax, &
                                             nJN, nJC, rmin, rmax, min_int
@@ -39,7 +41,7 @@ program main_ints
    case (1)
       call get_command_argument(1, length=n, status=ios)
       if (ios /= 0 .or. n == 0) error stop "Invalid input file"
-      allocate (character(len=n) :: fname
+      allocate (character(len=n) :: fname)
       call get_command_argument(1, value=fname, status=ios)
       if (ios /= 0) error stop "Bad input file"
    case default
@@ -66,10 +68,10 @@ program main_ints
       print *, "Available R range: ", minval(rvals), maxval(rvals)
       error stop "Bad R mask"
    end if
-   idx_r = pack([ir, ir=1, npts)], mask)
+   idx_r = pack([(ir, ir=1, npts)], mask)
 
    ! Parsing vibrational eigenfunctions
-   allocate (vibmatN(npts, nvibN), vibmatC(npts, nvibC))
+   allocate (vibmatN(npts, nvib), vibmatC(npts, nvib))
 
    vibN_file = trim(gen_path)//"/"//trim(pathN)//"/vibeigenvect_vib.chk"
    vibC_file = trim(gen_path)//"/"//trim(pathC)//"/vibeigenvect_vib.chk"
@@ -102,6 +104,6 @@ program main_ints
    ! Building photoionization transitions
    call trans_tab(lvls_N, lvls_C, coeffsN, coeffsC, r_use, vibsN_use, vibsC_use, &
                   dys_spl, dJmax, ZPEN, ZPEC, EstN, EstC, ints_tab, &
-                  miss_dys, miss_dys)
+                  miss_coeff, miss_dys)
 
 end program main_ints

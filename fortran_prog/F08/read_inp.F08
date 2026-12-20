@@ -28,13 +28,15 @@ contains
 
       do
          read (iuninp, '(A)', iostat=ios) line
-         if (ios /= 0) cycle
+         if (is_iostat_end(ios)) exit
+         if (ios /= 0) error stop "Error reading input file"
+
+         line = adjustl(line)
+         if (len_trim(line) == 0) cycle
+         if (line(1:1) == "!") cycle
 
          read (line, *, iostat=ios) key
          if (ios /= 0) cycle
-
-         if (len_trim(line) == 0) cycle
-         if (line(1:1) == "!") cycle
 
          select case (trim(key))
          case ("ZPE")
@@ -78,6 +80,9 @@ contains
             read (line, *, iostat=ios) key, min_int
          end select
       end do
+
+      close (iuninp)
+
    end subroutine read_gen_inp
 
    subroutine read_dyson_inp(entries, n_states, fname)
@@ -109,6 +114,8 @@ contains
             if (ios /= 0) error stop "Bad reading of indexes and omegas"
          end associate
       end do
+
+      close (iunit)
 
    end subroutine read_dyson_inp
 

@@ -31,19 +31,19 @@ contains
       allocate (s%y2(n), u(n - 1))
 
       ! Cúbica natural con segunda derivada nula en ambos extremos.
-      s%y2(1) = 0.0_real64
-      s%y2(n) = 0.0_real64
-      u(1) = 0.0_real64
+      s%y2(1) = 0.d0
+      s%y2(n) = 0.d0
+      u(1) = 0.d0
 
       do i = 2, n - 1
          dx_left = s%x(i) - s%x(i - 1)
          dx_right = s%x(i + 1) - s%x(i)
          sig = dx_left/(s%x(i + 1) - s%x(i - 1))
-         p = 2.0_real64 + sig*s%y2(i - 1)
+         p = 2.d0 + sig*s%y2(i - 1)
 
-         s%y2(i) = (sig - 1.0_real64)/p
-         u(i) = (6.0_real64*((s%y(i + 1) - s%y(i))/dx_right - &
-                             (s%y(i) - s%y(i - 1))/dx_left)/ &
+         s%y2(i) = (sig - 1.d0)/p
+         u(i) = (6.d0*((s%y(i + 1) - s%y(i))/dx_right - &
+                       (s%y(i) - s%y(i - 1))/dx_left)/ &
                  (s%x(i + 1) - s%x(i - 1)) - sig*u(i - 1))/p
       end do
 
@@ -91,7 +91,7 @@ contains
       a = (s%x(hi) - xval)/h
       b = (xval - s%x(lo))/h
       yval = a*s%y(lo) + b*s%y(hi) + &
-             ((a**3 - a)*s%y2(lo) + (b**3 - b)*s%y2(hi))*h**2/6.0_real64
+             ((a**3 - a)*s%y2(lo) + (b**3 - b)*s%y2(hi))*h**2/6.d0
    end subroutine eval_spline
 
 end module mod_spline
