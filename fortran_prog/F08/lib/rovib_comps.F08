@@ -82,7 +82,7 @@ contains
       real(8), intent(in)              :: J1, J2, J3, m1, m2, m3
       real(8), intent(out)             :: w3
 
-      integer                          :: dK, K, N, m1pf, m1pk
+      integer                          :: i, dK, K, N, m1pf, m1pk
       integer                          :: r11, r12, r13, r14
       integer                          :: r21, r22, r23, r24, r25, r26
       integer                          :: r31, r32, r33, r34, r35

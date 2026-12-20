@@ -362,7 +362,7 @@ contains
       call build_dys_raw(neutral, cation, raw_data)
       call read_dyson_raw(raw_data, dyson_path, r_ref, &
                           bohr_to_angstrom=bohr_to_angstrom)
-      call dys_comb(raw_data, mode=combine_mode, combined=combine_data)
+      call dys_comb(raw_data, mode=combine_mode, combined=combined_data)
       call init_dys_spline(combined_data, r_ref, splines)
 
       if (present(raw)) call move_alloc(raw_data%entries, raw%entries)

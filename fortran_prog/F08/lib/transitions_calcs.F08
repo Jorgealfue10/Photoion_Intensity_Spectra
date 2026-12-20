@@ -124,7 +124,7 @@ contains
          if (allocated(bk_by_om(si, sf)%mat)) &
             error stop "Omega pair duplicated"
 
-         allocate (bk_by_omega(si, sf)%mat(0:nvibmax_f - 1, 0:nvibmax_i - 1))
+         allocate (bk_by_om(si, sf)%mat(0:nvibmax_f - 1, 0:nvibmax_i - 1))
          call precomp_bk_mat(npnts, r_vals, nvibmax_i, nvibmax_f, &
                              vibs_i, vibs_f, dys_spl(k)%spline, &
                              bk_by_om(si, sf)%mat)
@@ -242,7 +242,7 @@ contains
    subroutine write_transition_table(fname, rows)
       implicit none
       character(*), intent(in)           :: fname
-      type(TransitionRow), intent(int)   :: rows(:)
+      type(TransitionRow), intent(in)    :: rows(:)
       integer                            :: unit, ios, k
 
       open (newunit=unit, file=trim(fname), status="replace", &
@@ -267,7 +267,7 @@ contains
          if (ios /= 0) error stop "Could not write transition row"
       end do
 
-      close (iunit, iostat=ios)
+      close (unit, iostat=ios)
       if (ios /= 0) error stop "Could not close outfile"
    end subroutine write_transition_table
 

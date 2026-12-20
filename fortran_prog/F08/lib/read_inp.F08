@@ -21,10 +21,11 @@ contains
       character(*), optional, intent(out)                :: miss_dys, miss_coeff
       real(8), optional, intent(out)                     :: min_int
 
-      character(*)                                       :: key, line
+      character(256)                                     :: key, line
+      character(3)                                       :: sttN, sttC
       integer                                            :: iuninp, ios
 
-      open (unit=iunit, file=trim(fname), status="old", action="read")
+      open (unit=iuninp, file=trim(inpfile), status="old", action="read")
 
       do
          read (iuninp, '(A)', iostat=ios) line

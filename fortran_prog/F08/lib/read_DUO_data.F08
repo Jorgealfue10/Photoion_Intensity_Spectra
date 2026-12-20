@@ -323,7 +323,7 @@ contains
       open (newunit=iunit, file=fname, status="old", action="read", &
             iostat=ios, iomsg=msg)
       if (ios /= 0) then
-         write (error_unit, '(a,": ",a)') trim(fname), trim(msg)
+         print *, trim(fname), trim(msg)
          error stop 1
       end if
 
