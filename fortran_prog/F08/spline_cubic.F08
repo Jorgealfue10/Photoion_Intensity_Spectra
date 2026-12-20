@@ -1,22 +1,21 @@
 module mod_spline
-   use, intrinsic :: iso_fortran_env, only: real64
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
    implicit none
    private
    public :: spline1d, init_spline, eval_spline
 
    type :: spline1d
-      real(real64), allocatable :: x(:), y(:), y2(:)
+      real(8), allocatable :: x(:), y(:), y2(:)
    end type spline1d
 
 contains
 
    subroutine init_spline(s, x_in, y_in)
       type(spline1d), intent(out) :: s
-      real(real64), intent(in) :: x_in(:), y_in(:)
+      real(8), intent(in) :: x_in(:), y_in(:)
 
-      real(real64), allocatable :: u(:)
-      real(real64) :: dx_left, dx_right, sig, p
+      real(8), allocatable :: u(:)
+      real(8) :: dx_left, dx_right, sig, p
       integer :: n, i
 
       n = size(x_in)
@@ -55,10 +54,10 @@ contains
 
    impure elemental subroutine eval_spline(s, xval, yval)
       type(spline1d), intent(in) :: s
-      real(real64), intent(in) :: xval
-      real(real64), intent(out) :: yval
+      real(8), intent(in) :: xval
+      real(8), intent(out) :: yval
 
-      real(real64) :: h, a, b, slope
+      real(8) :: h, a, b, slope
       integer :: n, lo, hi, mid
 
       if (.not. allocated(s%x)) error stop "eval_spline: spline sin inicializar"

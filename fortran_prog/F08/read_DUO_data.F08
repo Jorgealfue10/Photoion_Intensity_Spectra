@@ -1,5 +1,9 @@
 module read_data
    implicit none
+   private
+   public :: RvbLvl, CoeffComp, Coeffkey, CoeffDict, &
+             parse_duo_vib_einfun, read_J_values, read_coeffs, &
+             read_r_grid
 
    type RvbLvl
       real(8) :: J

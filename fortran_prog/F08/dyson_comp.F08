@@ -1,6 +1,8 @@
 module dyson_calc
-   use mod_spline, only: spline1d, init_spline, eval_spline
+   use mod_spline
    implicit none
+   private
+   public :: DysonEntry, DysonSplineEntry, read_dyson_splines
 
    type, public :: DysonEntry
       real(8), allocatable :: omega(:)

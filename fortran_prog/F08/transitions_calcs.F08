@@ -1,9 +1,11 @@
 module ints_trans
-   use mod_spline, only: spline1d, init_spline, eval_spline
-   use read_data, only: RvbLvl, CoeffDict, Coeffkey, CoeffComp
-   use dyson_calc, only: DysonSplineEntry
-   use rovib_calcs, only: rot_factor, precomp_bk_mat
+   use mod_spline
+   use read_data
+   use dyson_calc
+   use rovib_calcs
    implicit none
+   private
+   public :: TransitionRow, trans_tab
 
    type :: TransitionRow
       type(RvbLvl)      :: init_lvl, end_lvl

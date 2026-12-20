@@ -1,9 +1,9 @@
 program main_ints
-   use mod_spline, only: spline1d, init_spline, eval_spline
-   use read_data, only: RvbLvl, CoeffDict, Coeffkey, CoeffComp
-   use dyson_calc, only: DysonSplineEntry, DysonEntry
-   use rovib_calcs, only: rot_factor, precomp_bk_mat
-   use ints_trans, only: TransitionRow
+   use mod_spline
+   use read_data
+   use dyson_calc
+   use rovib_calcs
+   use ints_trans
    implicit none
 
    integer                               :: n, ios, n_states

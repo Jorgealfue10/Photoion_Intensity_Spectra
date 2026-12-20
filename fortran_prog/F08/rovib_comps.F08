@@ -1,7 +1,9 @@
 module rovib_calcs
-   use mod_spline, only: spline1d, init_spline, eval_spline
-   use read_data, only: RvbLvl, CoeffDict
+   use mod_spline
+   use read_data
    implicit none
+   private
+   public :: rot_factor, precomp_bk_mat
 
 contains
 

@@ -1,7 +1,9 @@
 module readinps
-   use read_data, only: RvbLvl, CoeffComp, CoefdDict, DysonEntry
-   use dyson_calc, only: DysonEntry
+   use read_data
+   use dyson_calc
    implicit none
+   private
+   public :: read_gen_inp, read_dyson_inp
 
 contains
 
