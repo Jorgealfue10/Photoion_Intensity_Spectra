@@ -106,4 +106,6 @@ program main_ints
                   dys_spl, dJmax, ZPEN, ZPEC, EstN, EstC, ints_tab, &
                   miss_coeff, miss_dys)
 
+   call write_transition_table(fname, ints_tab)
+
 end program main_ints

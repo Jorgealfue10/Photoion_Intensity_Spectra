@@ -5,7 +5,7 @@ module ints_trans
    use rovib_calcs
    implicit none
    private
-   public :: TransitionRow, trans_tab
+   public :: TransitionRow, trans_tab, write_transition_table
 
    type :: TransitionRow
       type(RvbLvl)      :: init_lvl, end_lvl
