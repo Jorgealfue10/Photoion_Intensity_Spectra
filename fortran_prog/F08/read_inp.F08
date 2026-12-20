@@ -1,24 +1,28 @@
 module readinps
-   use readData, only: RvbLvl, CoeffComp, CoefdDict, DysonEntry
+   use read_data, only: RvbLvl, CoeffComp, CoefdDict, DysonEntry
+   use dyson_calc, only: DysonEntry
    implicit none
 
 contains
 
    subroutine read_gen_inp(inpfile, ZPEN, ZPEC, EstN, EstC, nvib, njtot, &
                            dJmax, nvibN, nvibC, nJN, nJC, rmin, rmax, npts, &
-                           gen_path, pathN, pathC, dyspath, outfile, &
+                           gen_path, pathN, pathC, dyspath, inp_dys, outfile, &
                            comb_mode, typ_spl, miss_dys, miss_coeff, min_int)
       implicit none
       character(*), intent(in)                           :: inpfile
-      real(8), intent(out)                               :: ZPEN, ZPEC, EstN, EstC, dJmax, rmin, rmax
-      integer, intent(out)                               :: nvib, njtot, nvibN, nvibC, nJN, nJC, npts
+      real(8), intent(out)                               :: ZPEN, ZPEC, EstN, EstC, dJmax, &
+                                                            nJN, nJC, rmin, rmax
+      integer, intent(out)                               :: nvib, njtot, nvibN, nvibC, npts
       character(*), intent(out)                          :: gen_path, pathN, pathC, dyspath, outfile
-      character(*), intent(out)                          :: comb_mode, typ_spl
+      character(*), intent(out)                          :: comb_mode, typ_spl, inp_dys
       character(*), optional, intent(out)                :: miss_dys, miss_coeff
       real(8), optional, intent(out)                     :: min_int
 
       character(*)                                       :: key, line
       integer                                            :: iuninp, ios
+
+      open (unit=iunit, file=trim(fname), status="old", action="read")
 
       do
          read (iuninp, '(A)', iostat=ios) line
@@ -49,6 +53,8 @@ contains
             read (line, *, iostat=ios) key, npts
          case ("path")
             read (line, *, iostat=ios) key, gen_path
+         case ("dys_inp")
+            read (line, *, iostat=ios) key, inp_dys
          case ("dsys")
             read (line, *, iostat=ios) key, pathN, pathC
          case ("dypath")
@@ -71,5 +77,37 @@ contains
          end select
       end do
    end subroutine read_gen_inp
+
+   subroutine read_dyson_inp(entries, n_states, fname)
+      implicit none
+      integer, intent(in)                  :: n_states
+      character(*), intent(in)             :: fname
+      type(DysonEntry), intent(out)        :: entries(n_states)
+
+      character(256)                       :: line
+      integer                              :: i, ios, iunit
+
+      open (unit=iunit, file=trim(fname), status="old", action="read")
+
+      do i = 1, n_states
+         read (iunit, '(A)', iostat=ios) line
+         if (ios /= 0) error stop "Problem in Dyson map input"
+         associate (entry => entries(i))
+            read (line, *, iostat=ios) &
+               entry%state, entry%n_indx, entry%n_omega
+            if (min(entry%n_indx, entry%n_omega) < 1) &
+               error stop "Dyson Map Read: Each index must be non-zero"
+
+            allocate (entry%indx(entry%n_indx))
+            allocate (entry%omega(entry%n_omega))
+
+            read (line, *, iostat=ios) &
+               entry%state, entry%n_indx, entry%n_omega, &
+               entry%indx, entry%omega
+            if (ios /= 0) error stop "Bad reading of indexes and omegas"
+         end associate
+      end do
+
+   end subroutine read_dyson_inp
 
 end module readinps

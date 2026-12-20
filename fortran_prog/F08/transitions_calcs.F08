@@ -1,6 +1,6 @@
 module ints_trans
    use mod_spline, only: spline1d, init_spline, eval_spline
-   use readData, only: RvbLvl, CoeffDict, Coeffkey, CoeffComp
+   use read_data, only: RvbLvl, CoeffDict, Coeffkey, CoeffComp
    use dyson_calc, only: DysonSplineEntry
    use rovib_calcs, only: rot_factor, precomp_bk_mat
    implicit none
@@ -18,12 +18,12 @@ module ints_trans
 
 contains
 
-   subroutine trans_amp_coherentROT(lvli, lvlf, comps_i, comps_f, bk_by_sigma, &
+   subroutine trans_amp_coherentROT(lvli, lvlf, comps_i, comps_f, bk_by_om, &
                                     dJmax, mat_abs, mat_coh, found_dyson)
       implicit none
       type(RvbLvl), intent(in)                        :: lvli, lvlf
       type(CoeffComp), intent(in)                     :: comps_i(:), comps_f(:)
-      type(VibBKSlot), allocatable, intent(in)        :: bk_by_sigma(:, :)
+      type(VibBKSlot), allocatable, intent(in)        :: bk_by_om(:, :)
       real(8), intent(in)                             :: dJmax
       real(8), intent(out)                            :: mat_abs
       complex(8), intent(out)                         :: mat_coh
@@ -36,28 +36,28 @@ contains
 
       mat_abs = 0.d0; mat_coh = (0.d0, 0.d0); found_dyson = .false.
 
-      if (.not. allocated(bk_by_sigma)) return
+      if (.not. allocated(bk_by_om)) return
 
       do i = 1, size(comps_i)
          associate (comp_i => comps_i(i))
-            si = nint(2.d0*comp_i%Sigma)
-            if (si < lbound(bk_by_sigma, 1) .or. &
-                si > ubound(bk_by_sigma, 1)) cycle
+            si = nint(2.d0*comp_i%Om)
+            if (si < lbound(bk_by_om, 1) .or. &
+                si > ubound(bk_by_om, 1)) cycle
 
             vi = comp_i%v_basis
             phase = exp(cmplx(0.d0, -pi*comp_i%Om, kind=8))
 
             do j = 1, size(comps_f)
                associate (comp_f => comps_f(j))
-                  sf = nint(2.d0*comp_f%Sigma)
-                  if (sf < lbound(bk_by_sigma, 2) .or. &
-                      sf > ubound(bk_by_sigma, 2)) cycle
+                  sf = nint(2.d0*comp_f%Om)
+                  if (sf < lbound(bk_by_om, 2) .or. &
+                      sf > ubound(bk_by_om, 2)) cycle
 
-                  if (.not. allocated(bk_by_sigma(si, sf)%mat)) cycle
+                  if (.not. allocated(bk_by_om(si, sf)%mat)) cycle
 
                   vf = comp_f%v_basis
 
-                  associate (bk => bk_by_sigma(si, sf)%mat)
+                  associate (bk => bk_by_om(si, sf)%mat)
                      if (vi < lbound(bk, 2) .or. vi > ubound(bk, 2) .or. &
                          vf < lbound(bk, 1) .or. vf > ubound(bk, 1)) &
                         error stop "v_basis inconsistent"
@@ -95,12 +95,12 @@ contains
       dE = Ef_abs - Ei_abs
    end subroutine trans_energy
 
-   subroutine precomp_bk_by_sigma(r_vals, vibs_i, vibs_f, dys_spl, bk_by_sigma)
+   subroutine precomp_bk_by_om(r_vals, vibs_i, vibs_f, dys_spl, bk_by_om)
       implicit none
       real(8), intent(in)                :: r_vals(:)
       real(8), intent(in)                :: vibs_i(:, :), vibs_f(:, :)
       type(DysonSplineEntry), intent(in) :: dys_spl(:)
-      type(VibBKSlot), allocatable, intent(out) :: bk_by_sigma(:, :)
+      type(VibBKSlot), allocatable, intent(out) :: bk_by_om(:, :)
 
       integer                                   :: npnts, nvibmax_i, nvibmax_f
       integer                                   :: k, si, sf
@@ -111,22 +111,22 @@ contains
       if (size(vibs_i, 1) /= npnts .or. size(vibs_f, 1) /= npnts) &
          error stop "Radial grid not consistent"
 
-      allocate (bk_by_sigma( &
-                minval(dys_spl%sigma_i):maxval(dys_spl%sigma_i), &
-                minval(dys_spl%sigma_f):maxval(dys_spl%sigma_f)))
+      allocate (bk_by_om( &
+                minval(dys_spl%omega_i):maxval(dys_spl%omega_i), &
+                minval(dys_spl%omega_f):maxval(dys_spl%omega_f)))
 
       do k = 1, size(dys_spl)
-         si = dys_spl(k)%sigma_i; sf = dys_spl(k)%sigma_f
+         si = dys_spl(k)%omega_i; sf = dys_spl(k)%omega_f
 
-         if (allocated(bk_by_sigma(si, sf)%mat)) &
-            error stop "Sigma pair duplicated"
+         if (allocated(bk_by_om(si, sf)%mat)) &
+            error stop "Omega pair duplicated"
 
-         allocate (bk_by_sigma(si, sf)%mat(0:nvibmax_f, 0:nvibmax_i))
+         allocate (bk_by_omega(si, sf)%mat(0:nvibmax_f, 0:nvibmax_i))
          call precomp_bk_mat(npnts, r_vals, nvibmax_i, nvibmax_f, &
                              vibs_i, vibs_f, dys_spl(k)%spline, &
-                             bk_by_sigma(si, sf)%mat)
+                             bk_by_om(si, sf)%mat)
       end do
-   end subroutine precomp_bk_by_sigma
+   end subroutine precomp_bk_by_om
 
    subroutine append_trans(buffer, nrows, line)
       implicit none
@@ -162,7 +162,7 @@ contains
       real(8), parameter                                 :: EV_TO_CM = 8065.543927d0
       real(8), parameter                                 :: EH_TO_EV = 27.2114d0
 
-      type(VibBKSlot), allocatable                       :: bk_by_sigma(:, :)
+      type(VibBKSlot), allocatable                       :: bk_by_om(:, :)
       type(CoeffComp), allocatable                       :: comps_i(:), comps_f(:)
       type(TransitionRow), allocatable                   :: buffer(:)
       type(TransitionRow)                                :: line
@@ -179,7 +179,7 @@ contains
       if (dyson_mode /= "error" .and. dyson_mode /= "skip") &
          error stop "missing dyson error"
 
-      call precomp_bk_by_sigma(r_vals, vibs_i, vibs_f, dys_spl, bk_by_sigma)
+      call precomp_bk_by_om(r_vals, vibs_i, vibs_f, dys_spl, bk_by_om)
 
       nrows = 0
       do i = 1, size(lvl_i)
@@ -212,7 +212,7 @@ contains
             if (dE <= 0.d0) cycle
 
             call trans_amp_coherentROT(lvl_i(i), lvl_f(j), &
-                                       comps_i, comps_f, bk_by_sigma, &
+                                       comps_i, comps_f, bk_by_om, &
                                        dJmax, mat_abs, mat_coh, found_dyson)
 
             if (.not. found_dyson) then

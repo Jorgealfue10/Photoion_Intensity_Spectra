@@ -1,4 +1,4 @@
-module readData
+module read_data
    implicit none
 
    type RvbLvl
@@ -14,7 +14,7 @@ module readData
    end type
 
    type :: CoeffComp
-      complex(8) :: coeff
+      real(8)    :: coeff
       real(8)    :: lambda
       real(8)    :: Sigma
       real(8)    :: Om
@@ -39,14 +39,6 @@ module readData
       procedure :: put => coeff_put
       procedure :: get => coeff_get
    end type CoeffDict
-
-   type, public :: DysonEntry
-      character(32) :: state
-      integer       :: n_indx
-      integer       :: n_sigma
-      integer, allocatable :: indx(:)
-      real(8), allocatable :: sigma(:)
-   end type DysonEntry
 
 contains
 
@@ -127,7 +119,7 @@ contains
    subroutine parse_duo_vib_einfun(fname, npoints, nvib, vibmat)
       implicit none
 
-      character(len=256), intent(inout) :: fname
+      character(len=*), intent(in) :: fname
       integer, intent(in) :: npoints, nvib
       real(kind=8), intent(out) :: vibmat(npoints, nvib)
 
@@ -329,5 +321,5 @@ contains
       end do
    end function
 
-end module readData
+end module read_data
 

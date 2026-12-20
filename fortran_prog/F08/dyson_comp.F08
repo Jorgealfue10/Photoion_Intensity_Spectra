@@ -3,9 +3,9 @@ module dyson_calc
    implicit none
 
    type, public :: DysonEntry
-      real(8), allocatable :: sigma(:)
+      real(8), allocatable :: omega(:)
       integer, allocatable :: indx(:)
-      integer              :: n_indx, n_sigma
+      integer              :: n_indx, n_omega
       character(32)        :: state
    end type DysonEntry
 
@@ -15,7 +15,7 @@ module dyson_calc
    end type Dys_Val
 
    type :: Dys_Key
-      real(8) :: sigma_i, sigma_f
+      real(8) :: omega_i, omega_f
    end type Dys_Key
 
    type, private :: Dys_Entry
@@ -39,7 +39,7 @@ module dyson_calc
 
    type :: DysonSplineEntry
       type(spline1d)     :: spline
-      integer            :: sigma_i, sigma_f
+      integer            :: omega_i, omega_f
    end type DysonSplineEntry
 
    type :: VibBKSlot
@@ -57,8 +57,8 @@ contains
       if (.not. allocated(self%entries)) return
 
       do i = 1, size(self%entries)
-         if (self%entries(i)%key%sigma_i == key%sigma_i .and. &
-             self%entries(i)%key%sigma_f == key%sigma_f) then
+         if (self%entries(i)%key%omega_i == key%omega_i .and. &
+             self%entries(i)%key%omega_f == key%omega_f) then
             pos = i
             return
          end if
@@ -76,7 +76,7 @@ contains
       pos = find_dyson(self, key)
       if (pos > 0) then
          if (any(self%entries(pos)%val%indx /= indx)) &
-            error stop "Sigma pairs already included"
+            error stop "Omega pairs already included"
          return
       end if
 
@@ -116,57 +116,26 @@ contains
       end if
    end subroutine dyson_get
 
-   subroutine read_dyson_map(entries, n_states, fname)
-      implicit none
-      integer, intent(in)                        :: n_states
-      character(*), intent(in)                   :: fname
-      type(DysonEntry), intent(out)              :: entries(n_states)
-
-      character(4096)                            :: line
-      integer                                    :: i, ios, iunit
-
-      open (unit=iunit, file=trim(fname), status="old", action="read")
-
-      do i = 1, n_states
-         read (iunit, '(A)', iostat=ios) line
-         if (ios /= 0) error stop
-         associate (entry => entries(i))
-            read (line, *, iostat=ios) &
-               entry%state, entry%n_indx, entry%n_sigma
-            if (min(entry%n_indx, entry%n_sigma) < 1) &
-               error stop "Each index needs at least a non-zero value"
-
-            allocate (entry%indx(entry%n_indx))
-            allocate (entry%sigma(entry%n_sigma))
-
-            read (line, *, iostat=ios) &
-               entry%state, entry%n_indx, entry%n_sigma, &
-               entry%indx, entry%sigma
-            if (ios /= 0) error stop "Bad reading of indexes and sigmas"
-         end associate
-      end do
-   end subroutine read_dyson_map
-
    subroutine build_dys_raw(neutral, cation, raw)
       implicit none
       type(DysonEntry), intent(in) :: neutral, cation
       type(DysonRaw), intent(out)  :: raw
       integer                      :: i, j, k, idx_i, idx_f
 
-      if (neutral%n_indx /= 1 .and. neutral%n_indx /= neutral%n_sigma) &
+      if (neutral%n_indx /= 1 .and. neutral%n_indx /= neutral%n_omega) &
          error stop "Bad neutral dyson map"
-      if (cation%n_indx /= 1 .and. cation%n_indx /= cation%n_sigma) &
+      if (cation%n_indx /= 1 .and. cation%n_indx /= cation%n_omega) &
          error stop "Bad cation dyson map"
 
-      allocate (raw%entries(neutral%n_sigma*cation%n_sigma))
+      allocate (raw%entries(neutral%n_omega*cation%n_omega))
 
       k = 0
-      do i = 1, neutral%n_sigma
+      do i = 1, neutral%n_omega
          idx_i = neutral%indx(min(i, neutral%n_indx))
-         do j = 1, cation%n_sigma
+         do j = 1, cation%n_omega
             idx_f = cation%indx(min(j, cation%n_indx))
             k = k + 1
-            raw%entries(k)%key = Dys_Key(neutral%sigma(i), cation%sigma(j))
+            raw%entries(k)%key = Dys_Key(neutral%omega(i), cation%omega(j))
             raw%entries(k)%val%indx = [idx_i, idx_f]
          end do
       end do
@@ -358,8 +327,8 @@ contains
             if (.not. allocated(entry%val%dys)) &
                error stop "Not enough values to init spline"
 
-            splines(k)%sigma_i = nint(2.d0*entry%key%sigma_i)
-            splines(k)%sigma_f = nint(2.d0*entry%key%sigma_f)
+            splines(k)%omega_i = nint(2.d0*entry%key%omega_i)
+            splines(k)%omega_f = nint(2.d0*entry%key%omega_f)
 
             call init_spline(splines(k)%spline, r_ref, entry%val%dys)
          end associate

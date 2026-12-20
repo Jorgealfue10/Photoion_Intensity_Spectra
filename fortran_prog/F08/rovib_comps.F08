@@ -1,6 +1,6 @@
 module rovib_calcs
    use mod_spline, only: spline1d, init_spline, eval_spline
-   use readData, only: RvbLvl, CoeffDict
+   use read_data, only: RvbLvl, CoeffDict
    implicit none
 
 contains
