@@ -8,19 +8,29 @@ program main_ints
 
    integer                               :: n, ios, n_states
    character(*)                          :: inp_dys, outfile
+   character(:), allocatable             :: rgrid_file
 
    real(8)                               :: ZPEN, ZPEC, EstN, EstC, dJmax, &
                                             nJN, nJC, rmin, rmax, min_int
    integer                               :: nvib, njtot, nvibN, nvibC, npts
-   character(256)                          :: gen_path, pathN, pathC, dyspath, &
-                                              comb_mode, typ_spl, miss_dys, miss_coeff
+   character(256)                        :: gen_path, pathN, pathC, dyspath, &
+                                            comb_mode, typ_spl, miss_dys, miss_coeff
 
    character(:), allocatable             :: fname, vibN_file, vibC_file
    real(8), allocatable                  :: vibmatN(:, :), vibmatC(:, :)
 
+   real(8), allocatable                  :: r_dyson(:)
+
+   real(8), allocatable                  :: rvals(:), r_use(:), vibsN_use(:, :), vibsC_use(:, :)
+   logical, allocatable                  :: mask(:)
+   integer, allocatable                  :: idx_r(:)
+   integer                               :: ir
+
    type(DysonEntry), allocatable         :: dys_entries(:)
    type(RvbLvl), allocatable             :: lvls_N(:), lvls_C(:)
    type(CoeffDict)                       :: coeffsN, coeffsC
+   type(DysonSplineEntry), allocatable   :: dys_spl(:)
+   type(TransitionRow), allocatable      :: ints_tab(:)
 
    ! Parsing command line argument: input file
    select case (command_argument_count())
@@ -46,6 +56,18 @@ program main_ints
    allocate (dys_entries(n_states))
    call read_dyson_inp(dys_entries, n_states, inp_dys)
 
+   ! Reading r grid file
+   rgrid_file = trim(gen_path)//"/Dipole_moment_function.dat"
+   call read_r_grid(rgrid_file, npts, rvals)
+
+   mask = (rvals > rmin) .and. (rvals < rmax)
+   if (.not. any(mask)) then
+      print *, "R range: ", rmin, rmax
+      print *, "Available R range: ", minval(rvals), maxval(rvals)
+      error stop "Bad R mask"
+   end if
+   idx_r = pack([ir, ir=1, npts)], mask)
+
    ! Parsing vibrational eigenfunctions
    allocate (vibmatN(npts, nvibN), vibmatC(npts, nvibC))
 
@@ -65,5 +87,21 @@ program main_ints
    vibC_file = trim(gen_path)//"/"//trim(pathC)//"/vibeigenvect_vectors.chk"
    call read_coeffs(vibN_file, coeffsN)
    call read_coeffs(vibC_file, coeffsC)
+
+   ! Parsing and building the Om combs => splines
+   call read_dyson_splines(dys_entries(1), dys_entries(2), trim(dyspath), &
+                           dys_spl, r_dyson, combine_mode=trim(comb_mode), &
+                           spline_type=trim(typ_spl))
+
+   allocate (r_use(size(idx_r)), &
+             vibsN_use(size(idx_r), nvib), &
+             vibsC_use(size(idx_r), nvib))
+   r_use = rvals(idx_r)
+   vibsN_use = vibmatN(idx_r, :); vibsC_use = vibmatC(idx_r, :)
+
+   ! Building photoionization transitions
+   call trans_tab(lvls_N, lvls_C, coeffsN, coeffsC, r_use, vibsN_use, vibsC_use, &
+                  dys_spl, dJmax, ZPEN, ZPEC, EstN, EstC, ints_tab, &
+                  miss_dys, miss_dys)
 
 end program main_ints

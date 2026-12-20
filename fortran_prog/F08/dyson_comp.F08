@@ -207,7 +207,7 @@ contains
       character(256)                       :: msg
       integer                              :: iunit, ios, n, num_line, hash
 
-      open (newunit=iunit, file=fname, status='old', action="write", &
+      open (newunit=iunit, file=fname, status='old', action="read", &
             iostat=ios, iomsg=msg)
       if (ios /= 0) then
          print *, trim(fname), ": ", trim(msg)
@@ -334,5 +334,37 @@ contains
          end associate
       end do
    end subroutine init_dys_spline
+
+   subroutine read_dyson_splines(neutral, cation, dyson_path, splines, r_ref, &
+                                 combine_mode, spline_type, bohr_to_angstrom, raw, combined)
+      implicit none
+      type(DysonEntry), intent(in)                     :: neutral, cation
+      character(*), intent(in)                         :: dyson_path
+      type(DysonSplineEntry), allocatable, intent(out) :: splines(:)
+      real(8), allocatable, intent(out)                :: r_ref(:)
+
+      character(*), optional, intent(in)               :: combine_mode, spline_type
+      logical, optional, intent(out)                   :: bohr_to_angstrom
+      type(DysonRaw), optional, intent(out)            :: raw
+      type(DysonDict), optional, intent(out)           :: combined
+
+      type(DysonRaw)                                   :: raw_data
+      type(DysonDict)                                  :: combined_data
+
+      ! Only cubic splines for the moment
+      if (present(spline_type)) then
+         if (trim(spline_type) /= "cubic") &
+            error stop "splines must be cubic for the moment"
+      end if
+
+      call build_dys_raw(neutral, cation, raw_data)
+      call read_dyson_raw(raw_data, dyson_path, r_ref, &
+                          bohr_to_angstrom=bohr_to_angstrom)
+      call dys_comb(raw_data, mode=combine_mode, combined=combine_data)
+      call init_dys_spline(combined_data, r_ref, splines)
+
+      if (present(raw)) call move_alloc(raw_data%entries, raw%entries)
+      if (present(combined)) call move_alloc(combined_data%entries, combined%entries)
+   end subroutine read_dyson_splines
 
 end module dyson_calc

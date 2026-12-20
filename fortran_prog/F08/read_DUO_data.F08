@@ -305,21 +305,59 @@ contains
       close (iunit)
    end subroutine read_coeffs
 
-   !---------------------------------------------------------------------------!
-   ! Utility functions
-   !---------------------------------------------------------------------------!
-
-   integer function count_values(line)
+   subroutine read_r_grid(fname, npts, rvals)
       implicit none
-      character(len=*), intent(in) :: line
-      integer :: i
-      count_values = 0
-      do i = 1, len_trim(line)
-         if (line(i:i) /= ' ' .and. (i == 1 .or. line(i - 1:i - 1) /= ' ')) then
-            count_values = count_values + 1
+      character(*), intent(in)          :: fname
+      integer, intent(in)               :: npts
+      real(8), allocatable, intent(out) :: rvals(:)
+
+      character(4096)                   :: line
+      character(256)                    :: msg
+      integer                           :: iunit, ios, n, num_line, hash
+      real(8)                           :: rval
+
+      if (npts < 1) error stop "npts must be positive"
+
+      open (newunit=iunit, file=fname, status="old", action="read", &
+            iostat=ios, iomsg=msg)
+      if (ios /= 0) then
+         write (error_unit, '(a,": ",a)') trim(fname), trim(msg)
+         error stop 1
+      end if
+
+      allocate (rvals(npts))
+      n = 0
+      num_line = 0
+
+      do
+         read (iunit, '(A)', iostat=ios, iomsg=msg) line
+         if (is_iostat_end(ios)) exit
+         num_line = num_line + 1
+         if (ios /= 0) then
+            print *, trim(fname), num_line, trim(msg)
+            error stop 1
          end if
+
+         hash = index(line, "#")
+         if (hash > 0) line(hash:) = " "
+         if (verify(line, " "//achar(9)//achar(13)) == 0) cycle
+
+         ! Reading only first column
+         read (line, *, iostat=ios, iomsg=msg) rval
+         if (ios /= 0) then
+            print *, trim(fname), num_line, trim(msg)
+            error stop 1
+         end if
+
+         if (n == npts) error stop "Grid has more values than npts"
+         n = n + 1
+         rvals(n) = rval
       end do
-   end function
+
+      close (iunit)
+      if (n /= npts) error stop "Grid has less values than npts"
+
+   end subroutine read_r_grid
 
 end module read_data
 
