@@ -9,14 +9,14 @@ module readinps
 contains
 
    subroutine read_gen_inp(inpfile, ZPEN, ZPEC, EstN, EstC, nvib, njtot, &
-                           dJmax, nvibN, nvibC, nJN, nJC, rmin, rmax, npts, &
+                           dJmax, nvibN, nvibC, nJN, nJC, JNi, JCi, rmin, rmax, npts, &
                            gen_path, pathN, pathC, dyspath, inp_dys, outfile, &
                            comb_mode, typ_spl, miss_dys, miss_coeff, min_int)
       implicit none
       character(*), intent(in)                           :: inpfile
       real(8), intent(out)                               :: ZPEN, ZPEC, EstN, EstC, dJmax, &
-                                                            nJN, nJC, rmin, rmax
-      integer, intent(out)                               :: nvib, njtot, nvibN, nvibC, npts
+                                                            JNi, JCi, rmin, rmax
+      integer, intent(out)                               :: nJN, nJC, nvib, njtot, nvibN, nvibC, npts
       character(*), intent(out)                          :: gen_path, pathN, pathC, dyspath, outfile
       character(*), intent(out)                          :: comb_mode, typ_spl, inp_dys
       character(*), optional, intent(out)                :: miss_dys, miss_coeff
@@ -53,6 +53,8 @@ contains
             read (line, *, iostat=ios) key, nvibN, nvibC
          case ("NJ")
             read (line, *, iostat=ios) key, nJN, nJC
+         case ("Ji_vals")
+            read (line, *, iostat=ios) key, JNi, JCi
          case ("maskR")
             read (line, *, iostat=ios) key, rmin, rmax
          case ("npts")

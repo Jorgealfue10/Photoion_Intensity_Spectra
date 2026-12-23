@@ -22,18 +22,23 @@ module ints_trans
 contains
 
    subroutine trans_amp_coherentROT(lvli, lvlf, comps_i, comps_f, bk_by_om, &
+                                    nOmi, nOmf, minOmi, minOmf, pre_rotf, &
                                     dJmax, mat_abs, mat_coh, found_dyson)
       implicit none
       type(RvbLvl), intent(in)                        :: lvli, lvlf
       type(CoeffComp), intent(in)                     :: comps_i(:), comps_f(:)
       type(VibBKSlot), allocatable, intent(in)        :: bk_by_om(:, :)
       real(8), intent(in)                             :: dJmax
+      integer, intent(in)                             :: nOmi, nOmf
+      real(8), intent(in)                             :: minOmi, minOmf
+      real(8), intent(in)                             :: pre_rotf(:, :)
       real(8), intent(out)                            :: mat_abs
       complex(8), intent(out)                         :: mat_coh
       logical, intent(out)                            :: found_dyson
 
       real(8), parameter                              :: pi = acos(-1.d0)
       integer                                         :: i, j, si, sf, vi, vf, ntrans
+      integer                                         :: io, jo, si_min, sf_min
       real(8)                                         :: rotf
       complex(8)                                      :: phase, cf_factor, coh_term
 
@@ -43,10 +48,12 @@ contains
 
       if (.not. allocated(bk_by_om)) return
 
+      si_min = nint(2.d0*minOmi); sf_min = nint(2.d0*minOmf)
       ntrans = 1
       do i = 1, size(comps_i)
          associate (comp_i => comps_i(i))
             si = nint(2.d0*comp_i%Om)
+            io = (si - si_min)/2 + 1
             if (si < lbound(bk_by_om, 1) .or. &
                 si > ubound(bk_by_om, 1)) cycle
 
@@ -59,6 +66,7 @@ contains
                   if (comp_i%coeff == 0.d0 .or. comp_f%coeff == 0.d0) cycle
 
                   sf = nint(2.d0*comp_f%Om)
+                  jo = (sf - sf_min)/2 + 1
                   if (sf < lbound(bk_by_om, 2) .or. &
                       sf > ubound(bk_by_om, 2)) cycle
 
@@ -74,9 +82,7 @@ contains
                      found_dyson = .true.
                      cf_factor = comp_f%coeff*comp_i%coeff
 
-                     call rot_factor(lvli%J, lvlf%J, &
-                                     comp_i%Om, comp_f%Om, &
-                                     dJmax, rotf)
+                     rotf = pre_rotf(io, jo)
 
                      coh_term = phase*rotf*cf_factor*bk(vf, vi)
                      mat_coh = mat_coh + coh_term
@@ -167,14 +173,19 @@ contains
    end subroutine append_trans
 
    subroutine trans_tab(lvl_i, lvl_f, coeff_i, coeff_f, r_vals, vibs_i, vibs_f, &
-                        dys_spl, dJmax, ZPEi, ZPEf, Esti, Estf, ints_tab, &
-                        missing_coeff, missing_dyson)
+                        dys_spl, dJmax, ZPEi, ZPEf, Esti, Estf, &
+                        nJi, nJf, Jii, Jff, nOmi, nOmf, minOmi, minOmf, pre_rotf, &
+                        ints_tab, missing_coeff, missing_dyson)
       implicit none
       type(RvbLvl), intent(in)                           :: lvl_i(:), lvl_f(:)
       type(CoeffDict), intent(in)                        :: coeff_i, coeff_f
       real(8), intent(in)                                :: r_vals(:), vibs_i(:, :), vibs_f(:, :)
       type(DysonSplineEntry), intent(in)                 :: dys_spl(:)
-      real(8), intent(in)                                :: dJmax, ZPEi, ZPEf, Esti, Estf
+      real(8), intent(in)                                :: ZPEi, ZPEf, Esti, Estf
+      integer, intent(in)                                :: nJi, nJf, nOmi, nOmf
+      real(8), intent(in)                                :: dJmax, Jii, Jff, minOmi, minOmf
+      real(8)                                            :: pre_rotf(nJi, nJf, nOmi, nOmf)
+
       type(TransitionRow), allocatable, intent(out)      :: ints_tab(:)
       character(*), optional, intent(in)                 :: missing_coeff, missing_dyson
 
@@ -188,7 +199,7 @@ contains
       type(CoeffKey)                                     :: key_i, key_f
       character(:), allocatable                          :: coeff_mode, dyson_mode
       logical                                            :: found_i, found_f, found_dyson
-      integer                                            :: i, j, nrows
+      integer                                            :: i, j, nrows, ij, jj
       real(8)                                            :: dE, mat_abs
       complex(8)                                         :: mat_coh
 
@@ -211,6 +222,8 @@ contains
       nrows = 0
       do i = 1, size(lvl_i)
 
+         ij = nint(lvl_i(i)%J - Jii) + 1
+
          if (i == 1 .or. mod(i, 1000000) == 0) then
             write (gen_msg, '(A,I0,A,I0,A,I0)') "Initial level ", i, &
                " / ", size(lvl_i), " | Transitions stored so far: ", nrows
@@ -229,6 +242,8 @@ contains
          end if
 
          do j = 1, size(lvl_f)
+
+            jj = nint(lvl_f(j)%J - Jff) + 1
 
             if (abs(lvl_f(j)%J - lvl_i(i)%J) > dJmax) cycle
 
@@ -250,6 +265,7 @@ contains
 
             call trans_amp_coherentROT(lvl_i(i), lvl_f(j), &
                                        comps_i, comps_f, bk_by_om, &
+                                       nOmi, nOmf, minOmi, minOmf, pre_rotf(ij, jj, :, :), &
                                        dJmax, mat_abs, mat_coh, found_dyson)
 
             if (.not. found_dyson) then

@@ -183,8 +183,7 @@ contains
       implicit none
 
       character(len=*), intent(in)            :: fname, syst
-      integer, optional, intent(in)           :: nvib_max
-      real(8), optional, intent(in)           :: j_max
+      integer, optional, intent(in)           :: nvib_max, j_max
 
       type(RvbLvl), intent(out), allocatable  :: levels(:)
       type(RvbLvl), allocatable               :: buffer(:), amp(:)
@@ -237,7 +236,7 @@ contains
             if (level%v >= nvib_max) cycle
          end if
          if (present(j_max)) then
-            if (level%J >= j_max) cycle
+            if (level%J >= real(j_max)) cycle
          end if
 
          if (level%int_indx <= 0) then

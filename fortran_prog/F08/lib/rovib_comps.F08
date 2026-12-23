@@ -4,7 +4,7 @@ module rovib_calcs
    use read_data
    implicit none
    private
-   public :: rot_factor, precomp_bk_mat
+   public :: precomp_rot_factor, precomp_bk_mat
 
 contains
 
@@ -186,6 +186,37 @@ contains
          end do
       end do
    end subroutine rot_factor
+
+   !Precomputation of the whole rot_factor tensor
+   subroutine precomp_rot_factor(nJN, nJC, JNi, JCi, dJmax, &
+                                 nOmN, nOmC, OmN, OmC, pre_rotf)
+      implicit none
+      integer, intent(in)               :: nJN, nJC, nOmN, nOmC
+      real(8), intent(in)               :: JNi, JCi
+      real(8), intent(in)               :: dJmax
+      real(8), intent(in)               :: OmN(nOmN), OmC(nOmC)
+      real(8), intent(out)              :: pre_rotf(nJN, nJC, nOmN, nOmC)
+
+      integer                           :: ij, fj, iom, fom
+      real(8)                           :: Ji, Jf
+
+      pre_rotf = 0.d0
+
+      Ji = JNi; Jf = JCi
+      do fom = 1, nOmC
+         do iom = 1, nOmN
+            do fj = 1, nJC
+               Jf = JCi + dble(fj - 1)
+               do ij = 1, nJN
+                  Ji = JNi + dble(ij - 1)
+                  call rot_factor(Ji, Jf, OmN(iom), OmC(fom), &
+                                  dJmax, pre_rotf(ij, fj, iom, fom))
+               end do
+            end do
+         end do
+      end do
+
+   end subroutine precomp_rot_factor
 
    !Vibrational BraKet computation
    real(8) function bra_ket(npnts, vib_i, vib_f, dymat)

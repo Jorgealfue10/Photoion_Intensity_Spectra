@@ -14,8 +14,8 @@ program main_ints
    character(3)                          :: Nsyst, Csyst
 
    real(8)                               :: ZPEN, ZPEC, EstN, EstC, dJmax, &
-                                            nJN, nJC, rmin, rmax, min_int
-   integer                               :: nvib, njtot, nvibN, nvibC, npts
+                                            rmin, rmax, min_int
+   integer                               :: nJN, nJC, nvib, njtot, nvibN, nvibC, npts
    character(256)                        :: gen_path, pathN, pathC, dyspath, &
                                             comb_mode, typ_spl, miss_dys, miss_coeff
 
@@ -28,6 +28,10 @@ program main_ints
    logical, allocatable                  :: mask(:)
    integer, allocatable                  :: idx_r(:)
    integer                               :: ir
+
+   integer                               :: nOmN, nOmC
+   real(8), allocatable                  :: pre_rotf(:, :, :, :)
+   real(8)                               :: minOmN, minOmC, JNi, JCi
 
    ! Verbose option
    logical                               :: verbose, debug
@@ -78,7 +82,7 @@ program main_ints
    ! Parsing reading inputs
    call log_info("Reading input file. ")
    call read_gen_inp(trim(fname), ZPEN, ZPEC, EstN, EstC, nvib, njtot, &
-                     dJmax, nvibN, nvibC, nJN, nJC, rmin, rmax, npts, &
+                     dJmax, nvibN, nvibC, nJN, nJC, JNi, JCi, rmin, rmax, npts, &
                      gen_path, pathN, pathC, dyspath, inp_dys, outfile, &
                      comb_mode, typ_spl, miss_dys, miss_coeff, min_int)
 
@@ -92,7 +96,7 @@ program main_ints
    call log_info(trim(gen_msg))
    write (gen_msg, '(A, F0.1)') "DJ max: ", dJmax
    call log_info(trim(gen_msg))
-   write (gen_msg, '(A, I0, A, F0.1, A, I0, A, F0.1, A)') &
+   write (gen_msg, '(A, I0, A, I0, A, I0, A, I0, A)') &
       "#(v,J) [N,C]: (", nvibN, ",", nJN, ") ; (", nvibC, ",", nJC, ")"
    call log_info(trim(gen_msg))
    write (gen_msg, '(A, F8.2, A, F8.2, A, I0)') &
@@ -114,7 +118,7 @@ program main_ints
    call log_verbose(trim(gen_msg))
    write (gen_msg, '(A, F0.1)') "DJ max: ", dJmax
    call log_verbose(trim(gen_msg))
-   write (gen_msg, '(A, I0, A, F0.1, A, I0, A, F0.1, A)') &
+   write (gen_msg, '(A, I0, A, I0, A, I0, A, I0, A)') &
       "#(v,J) [N,C]: (", nvibN, ",", nJN, ") ; (", nvibC, ",", nJC, ")"
    call log_verbose(trim(gen_msg))
    write (gen_msg, '(A, F8.2, A, F8.2, A, I0)') &
@@ -217,6 +221,25 @@ program main_ints
    r_use = rvals(idx_r)
    vibsN_use = vibmatN(idx_r, :); vibsC_use = vibmatC(idx_r, :)
 
+   ! Precomputing the rot_factor
+
+   call log_info(" ")
+   call log_info("========================================")
+   call log_info("Precomputing the rotational factor")
+   write (gen_path, *) "#JN: ", nJN, " | #JC: ", nJC, &
+      " | #OmN: ", dys_entries(1)%n_omega, &
+      " | #OmC: ", dys_entries(2)%n_omega
+   call log_verbose(" ")
+   call log_verbose("========================================")
+   call log_verbose("Precomputing the rotational factor")
+   call log_verbose(gen_path)
+
+   nOmN = dys_entries(1)%n_omega; nOmC = dys_entries(2)%n_omega
+   allocate (pre_rotf(nJN, nJC, nOmN, nOmC))
+   call precomp_rot_factor(nJN, nJC, JNi, JCi, dJmax, &
+                           dys_entries(1)%n_omega, dys_entries(2)%n_omega, &
+                           dys_entries(1)%omega, dys_entries(2)%omega, pre_rotf)
+
    ! Building photoionization transitions
    call log_info(" ")
    call log_info("========================================")
@@ -225,9 +248,11 @@ program main_ints
    call log_verbose("========================================")
    call log_verbose("Creating transition intensities table: ")
 
+   minOmN = minval(dys_entries(1)%omega); minOmC = minval(dys_entries(2)%omega)
    call trans_tab(lvls_N, lvls_C, coeffsN, coeffsC, r_use, vibsN_use, vibsC_use, &
-                  dys_spl, dJmax, ZPEN, ZPEC, EstN, EstC, ints_tab, &
-                  miss_coeff, miss_dys)
+                  dys_spl, dJmax, ZPEN, ZPEC, EstN, EstC, &
+                  nJN, nJC, JNi, JCi, nOmN, nOmC, minOmN, minOmC, pre_rotf, &
+                  ints_tab, miss_coeff, miss_dys)
 
    call write_transition_table(outfile, ints_tab)
 
