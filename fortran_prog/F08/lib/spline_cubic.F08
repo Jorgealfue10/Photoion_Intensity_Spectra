@@ -1,5 +1,6 @@
 module mod_spline
    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+   use mod_log
    implicit none
    private
    public :: spline1d, init_spline, eval_spline

@@ -1,4 +1,5 @@
 module ints_trans
+   use mod_log
    use mod_spline
    use read_data
    use dyson_calc
@@ -32,14 +33,17 @@ contains
       logical, intent(out)                            :: found_dyson
 
       real(8), parameter                              :: pi = acos(-1.d0)
-      integer                                         :: i, j, si, sf, vi, vf
+      integer                                         :: i, j, si, sf, vi, vf, ntrans
       real(8)                                         :: rotf
       complex(8)                                      :: phase, cf_factor, coh_term
+
+      character(256)                                  :: db_gen
 
       mat_abs = 0.d0; mat_coh = (0.d0, 0.d0); found_dyson = .false.
 
       if (.not. allocated(bk_by_om)) return
 
+      ntrans = 1
       do i = 1, size(comps_i)
          associate (comp_i => comps_i(i))
             si = nint(2.d0*comp_i%Om)
@@ -51,6 +55,9 @@ contains
 
             do j = 1, size(comps_f)
                associate (comp_f => comps_f(j))
+
+                  if (comp_i%coeff == 0.d0 .or. comp_f%coeff == 0.d0) cycle
+
                   sf = nint(2.d0*comp_f%Om)
                   if (sf < lbound(bk_by_om, 2) .or. &
                       sf > ubound(bk_by_om, 2)) cycle
@@ -65,7 +72,6 @@ contains
                         error stop "v_basis inconsistent"
 
                      found_dyson = .true.
-                     !cf_factor = conjg(comp_f%coeff)*comp_i%coeff
                      cf_factor = comp_f%coeff*comp_i%coeff
 
                      call rot_factor(lvli%J, lvlf%J, &
@@ -75,6 +81,16 @@ contains
                      coh_term = phase*rotf*cf_factor*bk(vf, vi)
                      mat_coh = mat_coh + coh_term
                      mat_abs = mat_abs + abs(coh_term)
+
+                     ntrans = ntrans + 1
+
+                     if (mod(ntrans, 1000) == 0) then
+                        write (db_gen, '(A, F0.1, F0.1, F0.1, F0.1, A, F6.2, A, F0.1)') &
+                           "Quantum numbers: ", lvli%J, lvlf%J, comp_i%Om, comp_f%Om, &
+                           " | rot_factor: ", rotf, " | dJmax = ", dJmax
+                        call log_debug(db_gen)
+                     end if
+
                   end associate
                end associate
             end do
@@ -176,16 +192,31 @@ contains
       real(8)                                            :: dE, mat_abs
       complex(8)                                         :: mat_coh
 
+      character(256)                                     :: gen_msg
+
       coeff_mode = "error"; dyson_mode = "skip"
       if (coeff_mode /= "error" .and. coeff_mode /= "skip") &
          error stop "missing coeff error"
       if (dyson_mode /= "error" .and. dyson_mode /= "skip") &
          error stop "missing dyson error"
 
+      write (gen_msg, '(a,i0,a,i0)') "Initial levels: ", size(lvl_i), &
+         " | Final levels: ", size(lvl_f)
+      call log_verbose(trim(gen_msg))
+
+      call log_verbose("Precomputing vibrational-dyson blocks")
       call precomp_bk_by_om(r_vals, vibs_i, vibs_f, dys_spl, bk_by_om)
+      call log_verbose("Vibrational-dyson block ready")
 
       nrows = 0
       do i = 1, size(lvl_i)
+
+         if (i == 1 .or. mod(i, 1000000) == 0) then
+            write (gen_msg, '(A,I0,A,I0,A,I0)') "Initial level ", i, &
+               " / ", size(lvl_i), " | Transitions stored so far: ", nrows
+            call log_verbose(trim(gen_msg))
+         end if
+
          key_i = CoeffKey(lvl_i(i)%J, lvl_i(i)%parity, lvl_i(i)%int_indx)
          call coeff_i%get(key_i, comps_i, found_i)
 
@@ -198,6 +229,9 @@ contains
          end if
 
          do j = 1, size(lvl_f)
+
+            if (abs(lvl_f(j)%J - lvl_i(i)%J) > dJmax) cycle
+
             key_f = CoeffKey(lvl_f(j)%J, lvl_f(j)%parity, lvl_f(j)%int_indx)
             call coeff_f%get(key_f, comps_f, found_f)
 
@@ -237,6 +271,10 @@ contains
 
       if (nrows == 0) error stop "No ints generated"
       ints_tab = buffer(:nrows)
+
+      write (gen_msg, '(A,I0)') "Transition table ready. #Transitions: ", size(ints_tab)
+      call log_verbose(gen_msg)
+
    end subroutine trans_tab
 
    subroutine write_transition_table(fname, rows)

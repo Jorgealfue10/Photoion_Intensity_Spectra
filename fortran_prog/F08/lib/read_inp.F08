@@ -1,4 +1,5 @@
 module readinps
+   use mod_log
    use read_data
    use dyson_calc
    implicit none

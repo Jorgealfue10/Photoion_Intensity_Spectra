@@ -1,4 +1,5 @@
 module rovib_calcs
+   use mod_log
    use mod_spline
    use read_data
    implicit none
@@ -126,7 +127,6 @@ contains
          third_root = third_root + coeff
       end do
 
-!      w3 = dK*m1pf*exp(first_root)*exp(second_root)*third_root
       w3 = dK*m1pf*third_root
 
    contains
@@ -148,22 +148,41 @@ contains
       real(8), allocatable      :: K_vals(:)
       integer                   :: ik, n_K, iom
 
+      character(256)            :: db_gen
+
       n_K = max(0, floor(dJmax - 0.5d0) + 1)
       allocate (K_vals(n_K))
       K_vals = [(0.5d0 + real(ik - 1), ik=1, n_K)]
 
+      write (db_gen, '(A, F0.1, A, I0)') "dJmax rec: ", dJmax, " | n_k = ", n_K
+      call log_debug(trim(db_gen))
+
       total = 0.d0
       do ik = 1, size(K_vals)
          K = K_vals(ik)
+
+         write (db_gen, '(I0, F0.1)') ik, K_vals(ik)
+         call log_debug(trim(db_gen))
+
          if ((K < abs(Ji - Jf)) .or. K > (Ji + Jf)) cycle
          suma_J = Ji + Jf + K
+
+         write (db_gen, '(A, F0.1)') "Suma J: ", suma_J
+         call log_debug(trim(db_gen))
+
          if (abs(suma_J - real(anint(suma_J))) > tol) cycle
          do iom = 0, nint(2.0*K)
             dOm = -K + real(iom)
             if (abs(Omi + dOm - Omf) > tol) cycle
 
+            write (db_gen, '(A, F0.1)') "DOm: ", dOm
+            call log_debug(trim(db_gen))
+
             call W3_exp(Ji, K, Jf, Omi, dOm, -Omf, w3)
             total = total + w3
+
+            write (db_gen, '(A, F0.1)') "W3: ", w3
+            call log_debug(trim(db_gen))
          end do
       end do
    end subroutine rot_factor
@@ -189,14 +208,18 @@ contains
       integer                        :: i, vi, vf
       real(8)                        :: dys_r(npnts), dys_mat(npnts, npnts)
 
+      character(256)                 :: db_msg
+
       call eval_spline(dyspl, r_vals, dys_r)
       do i = 1, npnts
          dys_mat(i, i) = dys_r(i)
       end do
 
-      do vi = 1, size(vib_i)
-         do vf = 1, size(vib_f)
-            vib_bk_mat(vf, vi) = bra_ket(npnts, vib_i(vi, :), vib_f(vf, :), dys_mat)
+      do vi = 1, maxvi
+         do vf = 1, maxvf
+            write (db_msg, '(A,I0,A,I0,A)') "vi = ", vi, " ; vf = ", vf
+            call log_debug(db_msg)
+            vib_bk_mat(vf, vi) = bra_ket(npnts, vib_i(:, vi), vib_f(:, vf), dys_mat)
          end do
       end do
    end subroutine precomp_bk_mat

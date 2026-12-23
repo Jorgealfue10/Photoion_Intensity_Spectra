@@ -1,4 +1,5 @@
 module read_data
+   use mod_log
    implicit none
    private
    public :: RvbLvl, CoeffComp, Coeffkey, CoeffDict, &
@@ -131,7 +132,14 @@ contains
       integer :: iunit, ios, ncurrvib, ncurrpoint, auxint
       real(kind=8) :: val, eval
 
+      character(128)       :: gen_msg
+      logical              :: v_read(nvib)
+      integer              :: iv
+      integer, allocatable :: read_levels(:)
+
       open (newunit=iunit, file=fname, status='old', action='read')
+
+      v_read = .false.
 
       do
          read (iunit, '(A)', iostat=ios) line
@@ -141,6 +149,7 @@ contains
             ncurrpoint = 1
             read (line, *) auxint, eval, auxint, ncurrvib
             ncurrvib = ncurrvib + 1
+
             if (ncurrvib > nvib) then
                exit
             end if
@@ -149,11 +158,21 @@ contains
          else
             read (line, *) val
             vibmat(ncurrpoint, ncurrvib) = val
+
+            if (ncurrpoint == npoints) v_read(ncurrvib) = .true.
             ncurrpoint = ncurrpoint + 1
          end if
       end do
 
       close (iunit)
+
+      read_levels = pack([(iv - 1, iv=1, nvib)], v_read)
+      call log_verbose("Vibrational levels read from "//trim(fname))
+      do iv = 1, size(read_levels), 10
+         write (gen_msg, '(10(I0,1x))') &
+            read_levels(iv:min(iv + 9, size(read_levels)))
+         call log_verbose(gen_msg)
+      end do
    end subroutine
 
    !---------------------------------------------------------------------------!
@@ -176,6 +195,8 @@ contains
       character(len=256)                      :: msg
       character(len=64)                       :: col4, col7, first(3)
       character(len=16)                       :: sign
+
+      character(256)                          :: gen_msg
 
       open (newunit=iunit, file=fname, status='old', action='read', &
             iostat=ios, iomsg=msg)
@@ -235,11 +256,20 @@ contains
 
          n = n + 1
          buffer(n) = level
+
+         if (mod(n, 250) == 0) then
+            write (gen_msg, '(A,I0,A,F0.1,A,I0,A,I0)') &
+               "Saving levels: ", n, " | Last J=", level%J, &
+               " | v=", level%v, " | index=", level%int_indx
+            call log_verbose(trim(syst)//" | "//trim(gen_msg))
+         end if
       end do
 
       close (iunit)
       allocate (levels(n))
       levels = buffer(1:n)
+      write (gen_msg, '(A,I0)') "Total number of saved levels: ", n
+      call log_verbose(trim(syst)//" | "//trim(gen_msg))
    end subroutine read_J_values
 
    !---------------------------------------------------------------------------!
@@ -262,6 +292,13 @@ contains
       type(CoeffKey)               :: key
       type(CoeffComp)              :: coeff
       real(8)                      :: coeff_real, col5, col8, first
+      logical                      :: in_table
+
+      integer, parameter           :: log_every = 100000
+      integer                      :: ncoeff
+      character(256)               :: gen_msg
+
+      in_table = .false.
 
       open (newunit=iunit, file=fname, status="old", action="read", &
             iostat=ios, iomsg=msg)
@@ -270,6 +307,7 @@ contains
          error stop 1
       end if
 
+      ncoeff = 0
       num_lin = 0
       do
          read (iunit, '(A)', iostat=ios, iomsg=msg) line
@@ -286,8 +324,18 @@ contains
          if (len_trim(line) == 0) cycle
          if (line(1:1) == "#") cycle
 
-         read (line, *) key%int_indx, key%J, key%parity, coeff%coeff, col5, &
+         if (.not. in_table) then
+            if (line(1:1) == "|" .and. index(line, "Coeff.") > 0 .and. &
+                index(line, "Omega") > 0) in_table = .true.
+            cycle
+         end if
+
+         if (trim(line) == "End of eigenvector") exit
+
+         read (line, *, iostat=ios, iomsg=msg) key%int_indx, key%J, key%parity, coeff%coeff, col5, &
             coeff%v_basis, coeff%lambda, col8, coeff%Sigma, coeff%Om
+!        print *, key%int_indx, key%J, key%parity, coeff%coeff, col5, &
+!           coeff%v_basis, coeff%lambda, col8, coeff%Sigma, coeff%Om
 
          if (ios /= 0) then
             read (line, *, iostat=ios_cols) first
@@ -302,9 +350,20 @@ contains
          end if
 
          call dic%put(key, coeff)
+
+         ncoeff = ncoeff + 1
+         if (mod(ncoeff, log_every) == 0) then
+            write (gen_msg, '(A,I0,A,I0,A,F0.1,A,I0,A,I0)') &
+               "Coefficients stored: ", ncoeff, &
+               " | file_line=", num_lin, " | J=", key%J, &
+               " | level index=", key%int_indx, " | v_basis=", coeff%v_basis
+            call log_verbose(trim(gen_msg))
+         end if
       end do
 
       close (iunit)
+      write (gen_msg, '(A,I0)') "Total coefficients stored: ", ncoeff
+      call log_verbose(gen_msg)
    end subroutine read_coeffs
 
    subroutine read_r_grid(fname, npts, rvals)

@@ -1,4 +1,5 @@
 module dyson_calc
+   use mod_log
    use mod_spline
    implicit none
    private
@@ -353,6 +354,8 @@ contains
       type(DysonRaw)                                   :: raw_data
       type(DysonDict)                                  :: combined_data
 
+      character(256)                                   :: gen_msg
+
       ! Only cubic splines for the moment
       if (present(spline_type)) then
          if (trim(spline_type) /= "cubic") &
@@ -360,13 +363,29 @@ contains
       end if
 
       call build_dys_raw(neutral, cation, raw_data)
+      write (gen_msg, '(A,I0)') "Raw Dyson contributions: ", size(raw_data%entries)
+      call log_verbose(gen_msg)
+
       call read_dyson_raw(raw_data, dyson_path, r_ref, &
                           bohr_to_angstrom=bohr_to_angstrom)
+      if (size(r_ref) > 0) then
+         write (gen_msg, '(A,I0,A,F10.5,A,F10.5)') &
+            "Dyson radial grid: ", size(r_ref), "points | R = ", &
+            minval(r_ref), " -> ", maxval(r_ref)
+         call log_verbose(gen_msg)
+      end if
+
+      call log_verbose("Combining Dyson curves by omega pairs. ")
       call dys_comb(raw_data, mode=combine_mode, combined=combined_data)
+
+      call log_verbose("Building Dyson splines")
       call init_dys_spline(combined_data, r_ref, splines)
 
       if (present(raw)) call move_alloc(raw_data%entries, raw%entries)
       if (present(combined)) call move_alloc(combined_data%entries, combined%entries)
+
+      write (gen_msg, '(A,I0)') "Dyson splines created: ", size(splines)
+      call log_verbose(trim(gen_msg))
    end subroutine read_dyson_splines
 
 end module dyson_calc
